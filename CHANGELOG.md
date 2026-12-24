@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.4.0
+
+### Breaking
+- In production, the dashboard and its API are closed until `DASHBOARD_TOKEN` is set. `AIVA_OPEN_DASHBOARD=true` opens them on purpose.
+- `/api/reminders/run` needs `CRON_SECRET` or the dashboard token.
+- `callId` in `/api/chat` must be `web_` plus 8 to 64 characters.
+- Node.js 22 or newer.
+
+### New
+- **Works without an API key**: a scripted receptionist books, orders and cancels for real, in English
+- **Any model**: Claude, or everything with an OpenAI-compatible API, including local models through Ollama
+- **Realtime voice** over Twilio ConversationRelay: speaks while the model writes, and callers can interrupt
+- **Website chat widget** in one line of HTML
+- **SMS and WhatsApp conversations** with the same receptionist
+- **Calendar feed** for Google, Apple and Outlook calendar
+- **Postgres** storage, safe with several instances
+- **Eight templates** to start from, and a general business type for everything that isn't a clinic, salon, restaurant or hotel
+- Time zone and currency per business
+- A live view of every tool call on the demo page
+- Docker, Docker Compose and Render
+
+### Fixed
+- `npm install` failed on a fresh clone
+- Two callers could book the same slot at the same moment
+- Opening hours with breaks, several ranges or overnight times were misread
+- "Today" was wrong for businesses far from UTC (thanks @no-hup)
+- Customer data was readable without signing in when no token was set
+- A stranger who knew a phone number could ask about its bookings
+- Exported CSV files can no longer run formulas
+
+### Changed
+- Next.js 16, React 19, TypeScript 7, current Anthropic and Twilio SDKs
+- Claude Opus 5.6 is the default model
+- `npm run eval` judges ten conversations by their outcome and works with any model
+- The invented testimonials are gone from the landing page
+
 ## 0.3.0
 
 ### Fully open source

@@ -1,39 +1,24 @@
-# Good first issues
+# Good first contributions
 
-New to AIVA? These are self-contained, well-scoped tasks to get started.
-Each touches one area and has clear acceptance criteria.
+You can do all of these without an API key. `npm run dev` starts with the scripted receptionist, and the tests need nothing else.
 
-## Easy
+## An hour or less
 
-- **Add a language.** Add an entry to `lib/languages.ts` (Twilio locale +
-  Polly voice) and a greeting to `greetingFor()` in
-  `app/api/voice/incoming/route.ts`. Add SMS templates in
-  `lib/smsTemplates.ts`.
-- **New business-type playbook.** Extend `PLAYBOOKS` in
-  `lib/agent/prompt.ts` for a new vertical (gym, spa, auto shop).
-- **More seed variety.** Enrich `scripts/seed-demo.ts` with additional
-  realistic call summaries and intents.
+- **A template for another kind of business.** Copy a file in `templates/`, for example for a car workshop, a language school or a photographer, and register it in `lib/templates.ts`.
+- **A model report.** Run `npm run eval` with a model you use and open a "Model report" issue with the result.
+- **Better words in your language.** The phrases in `lib/phrases.ts` and `lib/smsTemplates.ts` should sound like a person at a front desk.
 
-## Medium
+## An evening
 
-- **Recurrence: monthly.** Extend `lib/recurrence.ts` and the
-  `book_recurring_appointment` tool to support `"monthly"`.
-- **Waitlist expiry.** Auto-expire waitlist entries older than N days
-  (add to `lib/db.ts` + a cron endpoint like `reminders/run`).
-- **Order modifiers.** Let the `take_order` tool capture options
-  ("no onions", "extra cheese") into `OrderItem.notes`.
+- **A new language.** Extend `lib/languages.ts`, `lib/phrases.ts` and `lib/smsTemplates.ts`.
+- **Monthly bookings.** `lib/recurrence.ts` knows weekly and every two weeks.
+- **Waitlist entries that expire** after their date has passed.
+- **More dishes, more options.** Let `take_order` handle extras with a price, such as extra cheese.
 
-## Harder
+## A weekend
 
-- **Postgres adapter.** Implement the `lib/db.ts` contract against
-  Postgres/Prisma. The function signatures are the interface.
-- **Streaming voice.** Prototype streaming STT/TTS for sub-second
-  turnarounds (see the roadmap in the README).
-- **Calendar sync.** Push confirmed appointments to Google Calendar /
-  Cal.com via the existing webhook hook points.
+- **Another phone provider.** `lib/realtime/session.ts` doesn't know about sockets or Twilio accounts, so Telnyx or SIP could reuse it.
+- **Two-way calendar sync** with Google Calendar or Cal.com, so busy times there block slots here.
+- **Another store.** Implement `StoreAdapter` for SQLite or Redis.
 
-## Ground rules
-
-- Run `npm run typecheck && npm test` before opening a PR.
-- New agent tools must validate inputs server-side (see CONTRIBUTING.md).
-- Keep voice replies short — it's a phone call.
+Tell us in an issue before you start on the bigger ones, so two people don't build the same thing.

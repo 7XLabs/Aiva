@@ -1,43 +1,45 @@
-# Frequently Asked Questions
+# Questions and answers
 
-### Is AIVA free?
-The code is MIT-licensed and self-hostable. You pay only your own Anthropic
-API usage and Twilio telephony costs.
+### Is it really free?
 
-### Do I need Twilio to try it?
-No. The `/demo` page runs the exact same agent brain in your browser using
-the Web Speech API. Twilio is only needed for real phone calls.
+The code is, under the MIT license, also for commercial use. You pay your phone provider, your model provider and your server directly.
 
-### Which languages are supported?
-English, Hindi, Spanish, French, German, Italian, Portuguese and Japanese —
-with automatic mid-call switching. Adding a language is one entry in
-`lib/languages.ts` (a Twilio locale + Polly voice).
+### What works without an API key?
 
-### How do I add my own business?
-Two ways: describe it in plain English at `/onboard` (Claude generates the
-whole configuration), or edit `lib/seed.ts` / use the dashboard Knowledge
-editor.
+The whole app with a scripted receptionist: bookings, orders, cancellations, FAQs, the dashboard and the widget. It understands typical English sentences and nothing more. Free conversation, other languages and setup from a description need a model.
 
-### Can callers cancel or reschedule themselves?
-Yes — AIVA looks up bookings by the caller's number, confirms which one they
-mean, and cancels or moves it. Cancellations automatically notify the first
-waitlisted caller by SMS.
+### Which model should I use?
 
-### What happens when AIVA can't help?
-It transfers to your staff line (`staffPhone`) or logs a callback request
-that appears in the dashboard's Action items.
+The default is Claude Opus 5.6. For anything else, run `npm run eval`: it plays ten conversations and checks the outcomes. Small local models often struggle with tools, so try before you put one on a phone line.
 
-### Is the JSON file store production-ready?
-No — it's deliberately simple for demos. `lib/db.ts` is the single
-persistence contract; swap it for Postgres before production. See
-[ARCHITECTURE.md](ARCHITECTURE.md).
+### Can everything stay on my own server?
 
-### How accurate are the order totals?
-Orders are validated server-side against the live menu. Items that don't
-match are rejected back to the agent, which clarifies with the caller —
-nothing is silently priced at $0.
+Web chat can: use a local model with Ollama or vLLM and the file or Postgres store. Phone calls and SMS always go through Twilio.
 
-### Does AIVA hallucinate bookings?
-The prompt forbids claiming success without a tool result, and every tool
-result is server-verified. If the API is down, AIVA says so and offers a
-transfer instead of pretending.
+### Which languages does it speak?
+
+English, Hindi, Spanish, French, German, Italian, Portuguese and Japanese. To add one, extend `lib/languages.ts`, `lib/phrases.ts` and `lib/smsTemplates.ts`.
+
+### Can two people get the same appointment?
+
+No. The slot is checked again inside a lock at the moment of booking, and a test sends ten callers after the same slot at once.
+
+### Can it make things up?
+
+A model can say something wrong. It can't create a wrong record: bookings, prices and totals come from checked tools. Your instructions, hours and FAQs decide the rest, so keep them current and read a few transcripts in the first week.
+
+### What if the model or the network fails?
+
+The caller hears an apology and is transferred to `staffPhone`. If nobody picks up, or there is no such number, a callback task lands in the dashboard.
+
+### Do I keep my phone number?
+
+Yes. Forward it to your Twilio number, or port it.
+
+### Can I run it for my clients?
+
+Yes. The easiest and safest way is one install per client: everybody with the dashboard token sees every business in that install.
+
+### How is this different from Vapi, Retell or a contact-center product?
+
+Those are hosted platforms for building voice agents of any kind. AIVA is a finished receptionist you run yourself, with the calendar, orders, dashboard and widget included. If you need call-center volumes or your own speech models, a platform is the better choice.

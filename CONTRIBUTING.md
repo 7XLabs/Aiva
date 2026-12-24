@@ -1,47 +1,38 @@
-# Contributing to AIVA
+# Contributing
 
-Thanks for your interest in improving AIVA!
-
-## Getting started
+Thanks for helping! You don't need an API key, a Twilio account or a database.
 
 ```bash
 git clone https://github.com/7XLabs/aiva.git
 cd aiva
 npm install
-cp .env.example .env.local   # add ANTHROPIC_API_KEY
-npm run dev
+npm run dev         # scripted receptionist on http://localhost:3000
 ```
 
-## Development workflow
+Looking for something to do? [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md) has ideas by size.
 
-1. Fork the repo and create a feature branch: `git checkout -b feat/my-feature`
-2. Make your changes. Keep commits small and focused.
-3. Run checks before pushing:
-   ```bash
-   npm run build   # type-checks and builds
-   npm test        # unit tests
-   ```
-4. Open a pull request with a clear description of what and why.
+## Before you open a pull request
 
-## Code guidelines
+```bash
+npm run typecheck
+npm test
+npm run build
+```
 
-- TypeScript strict mode — no `any` unless unavoidable at an API boundary.
-- Server-side guardrails over model trust: any state-changing agent tool must validate its inputs itself.
-- Voice replies must stay short — this is a phone call, not a chat window.
-- New agent tools need: a prescriptive description (when to call it), input validation, and an error path that tells the model how to recover.
+- Keep it to one topic and say why the change is needed.
+- Add a test for behavior you add or fix. `tests/helpers/world.ts` gives you an AIVA with its own memory, and `tests/demoBrain.test.ts` shows how to test a whole conversation.
+- If you changed the prompt or a tool, run `npm run eval` with a real model and paste the result, if you have one.
 
-## Good first issues
+## House rules
 
-New here? See [docs/GOOD_FIRST_ISSUES.md](docs/GOOD_FIRST_ISSUES.md) for
-scoped, beginner-friendly tasks.
+- **Tools check everything themselves.** The model's word is never enough for a booking, a price or a cancellation.
+- **When a tool refuses, it says what to do next.** That text is for the model.
+- **Replies are short.** Somebody is listening to them on the phone.
+- **New API routes are private** unless `proxy.ts` lists them. Only list what a stranger may see.
+- **No new dependencies** without a good reason.
 
-## Where help is wanted
-
-- Calendar integrations (Google Calendar, Cal.com)
-- Database adapters (Postgres/Prisma)
-- Additional language/voice mappings
-- Streaming STT/TTS experiments
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains where things live.
 
 ## Reporting bugs
 
-Open an issue with steps to reproduce, expected vs actual behavior, and logs if relevant.
+Open an issue with what you said, what AIVA did and what you expected. The "Under the hood" panel on `/demo` shows the tool calls, which usually helps most. Remove real names and numbers first.

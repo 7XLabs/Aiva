@@ -1,3 +1,5 @@
+import { formatMoney } from "./money";
+
 // SMS confirmations in the caller's language — a booking made in Spanish
 // should be confirmed in Spanish.
 interface BookingSmsParams {
@@ -38,19 +40,28 @@ interface OrderSmsParams {
   business: string;
   ref: string;
   total: number;
+  currency?: string;
   type: "pickup" | "delivery";
   etaMinutes: number;
 }
 
 const ORDER_TEMPLATES: Record<string, (p: OrderSmsParams) => string> = {
   en: (p) =>
-    `${p.business}: order ${p.ref} received — $${p.total.toFixed(2)}, ${p.type}, ready in ~${p.etaMinutes} min. Thank you!`,
+    `${p.business}: order ${p.ref} received — ${formatMoney(p.total, p)}, ${p.type}, ready in ~${p.etaMinutes} min. Thank you!`,
   es: (p) =>
-    `${p.business}: pedido ${p.ref} recibido — $${p.total.toFixed(2)}, ${p.type === "delivery" ? "entrega" : "recogida"}, listo en ~${p.etaMinutes} min. ¡Gracias!`,
+    `${p.business}: pedido ${p.ref} recibido — ${formatMoney(p.total, p)}, ${p.type === "delivery" ? "entrega" : "recogida"}, listo en ~${p.etaMinutes} min. ¡Gracias!`,
   hi: (p) =>
-    `${p.business}: ऑर्डर ${p.ref} मिल गया — $${p.total.toFixed(2)}, ~${p.etaMinutes} मिनट में तैयार। धन्यवाद!`,
+    `${p.business}: ऑर्डर ${p.ref} मिल गया — ${formatMoney(p.total, p)}, ~${p.etaMinutes} मिनट में तैयार। धन्यवाद!`,
   fr: (p) =>
-    `${p.business} : commande ${p.ref} reçue — ${p.total.toFixed(2)} $, prête dans ~${p.etaMinutes} min. Merci !`,
+    `${p.business} : commande ${p.ref} reçue — ${formatMoney(p.total, p)}, prête dans ~${p.etaMinutes} min. Merci !`,
+  de: (p) =>
+    `${p.business}: Bestellung ${p.ref} eingegangen — ${formatMoney(p.total, p)}, ${p.type === "delivery" ? "Lieferung" : "Abholung"}, fertig in ~${p.etaMinutes} Min. Danke!`,
+  it: (p) =>
+    `${p.business}: ordine ${p.ref} ricevuto — ${formatMoney(p.total, p)}, ${p.type === "delivery" ? "consegna" : "ritiro"}, pronto in ~${p.etaMinutes} min. Grazie!`,
+  pt: (p) =>
+    `${p.business}: pedido ${p.ref} recebido — ${formatMoney(p.total, p)}, ${p.type === "delivery" ? "entrega" : "retirada"}, pronto em ~${p.etaMinutes} min. Obrigado!`,
+  ja: (p) =>
+    `${p.business}：ご注文 ${p.ref} を承りました。合計 ${formatMoney(p.total, p)}、${p.type === "delivery" ? "お届け" : "お受け取り"}まで約${p.etaMinutes}分です。`,
 };
 
 export function orderConfirmationSms(lang: string, params: OrderSmsParams): string {

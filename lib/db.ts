@@ -1,7 +1,10 @@
-// Lightweight JSON file store. Zero external dependencies — perfect for a
-// demo deployment; swap for Postgres/Prisma in production.
-import { promises as fs } from "fs";
-import path from "path";
+// The data layer everything else talks to. Which database sits underneath
+// (JSON file or Postgres) is decided in lib/store.
+import { randomBytes } from "crypto";
+import { samePhone } from "./phone";
+import { intervalsOverlap } from "./overlap";
+import { store } from "./store";
+import type { Kind, StoredRecord } from "./store/types";
 import type {
   ActionItem,
   Appointment,
@@ -10,202 +13,115 @@ import type {
   Order,
   WaitlistEntry,
 } from "./types";
-import { seedBusinesses } from "./seed";
-import { intervalsOverlap } from "./overlap";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-
-interface Store {
-  businesses: Business[];
-  appointments: Appointment[];
-  orders: Order[];
-  calls: CallLog[];
-  actionItems: ActionItem[];
-  waitlist: WaitlistEntry[];
-}
-
-const FILE = path.join(DATA_DIR, "store.json");
-
-// In-memory cache so serverless invocations within one instance stay fast.
-let cache: Store | null = null;
-
-async function load(): Promise<Store> {
-  if (cache) return cache;
-  try {
-    const raw = await fs.readFile(FILE, "utf-8");
-    cache = JSON.parse(raw) as Store;
-    // Migrate stores written by earlier versions.
-    cache.actionItems ??= [];
-    cache.waitlist ??= [];
-  } catch {
-    cache = {
-      businesses: seedBusinesses,
-      appointments: [],
-      orders: [],
-      calls: [],
-      actionItems: [],
-      waitlist: [],
-    };
-    await persist();
-  }
-  return cache!;
-}
-
-async function persist() {
-  if (!cache) return;
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(cache, null, 2), "utf-8");
-}
 
 export function newId(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}${Math.random()
-    .toString(36)
-    .slice(2, 8)}`;
+  return `${prefix}_${Date.now().toString(36)}${randomBytes(4).toString("hex")}`;
+}
+
+// Read-modify-write under a lock, so two staff members (or a staff member and
+// a caller) can't overwrite each other's change.
+async function edit<T extends StoredRecord>(
+  kind: Kind,
+  id: string,
+  change: (record: T) => void
+): Promise<T | undefined> {
+  return store().withLock(`${kind}:${id}`, async () => {
+    const record = await store().get<T>(kind, id);
+    if (!record) return undefined;
+    change(record);
+    return store().put(kind, record);
+  });
 }
 
 // ---------- Businesses ----------
-export async function getBusinesses(): Promise<Business[]> {
-  return (await load()).businesses;
-}
+export const getBusinesses = () => store().list<Business>("business");
 
-export async function getBusiness(id: string): Promise<Business | undefined> {
-  return (await load()).businesses.find((b) => b.id === id);
-}
+export const getBusiness = (id: string) => store().get<Business>("business", id);
 
-export async function addBusiness(business: Business) {
-  const store = await load();
-  store.businesses.push(business);
-  await persist();
-  return business;
-}
+export const addBusiness = (business: Business) => store().put("business", business);
 
 export async function updateBusiness(business: Business) {
-  const store = await load();
-  const idx = store.businesses.findIndex((b) => b.id === business.id);
-  if (idx < 0) throw new Error(`Business not found: ${business.id}`);
-  store.businesses[idx] = business;
-  await persist();
-  return business;
+  if (!(await getBusiness(business.id))) {
+    throw new Error(`Business not found: ${business.id}`);
+  }
+  return store().put("business", business);
 }
 
 // ---------- Appointments ----------
-export async function getAppointments(businessId?: string) {
-  const store = await load();
-  return businessId
-    ? store.appointments.filter((a) => a.businessId === businessId)
-    : store.appointments;
-}
+export const getAppointments = (businessId?: string) =>
+  store().list<Appointment>("appointment", businessId);
 
-export async function addAppointment(appt: Appointment) {
-  const store = await load();
-  store.appointments.push(appt);
-  await persist();
-  return appt;
-}
+export const getAppointment = (id: string) => store().get<Appointment>("appointment", id);
+
+export const addAppointment = (appt: Appointment) => store().put("appointment", appt);
+
+// Everything that checks a business's calendar and then writes to it runs in
+// here, one at a time per business.
+export const withCalendarLock = <T>(businessId: string, fn: () => Promise<T>) =>
+  store().withLock(`calendar:${businessId}`, fn);
 
 // Duration-aware: a 90-minute booking at 10:00 blocks 10:30 and 11:00 too.
 export async function isSlotTaken(
   businessId: string,
   date: string,
   time: string,
-  durationMinutes = 30
+  durationMinutes = 30,
+  ignoreAppointmentId?: string
 ): Promise<boolean> {
   const appts = await getAppointments(businessId);
   return appts.some(
     (a) =>
+      a.id !== ignoreAppointmentId &&
       a.date === date &&
       a.status === "confirmed" &&
       intervalsOverlap(time, durationMinutes, a.time, a.durationMinutes ?? 30)
   );
 }
 
-export async function findAppointmentsByPhone(
-  businessId: string,
-  customerPhone: string
-) {
+export async function findAppointmentsByPhone(businessId: string, customerPhone: string) {
   const appts = await getAppointments(businessId);
-  return appts.filter((a) => a.customerPhone === customerPhone);
+  return appts.filter((a) => samePhone(a.customerPhone, customerPhone));
 }
 
-export async function rescheduleAppointment(
-  id: string,
-  date: string,
-  time: string
-) {
-  const store = await load();
-  const appt = store.appointments.find((a) => a.id === id);
-  if (appt) {
-    appt.date = date;
-    appt.time = time;
-    appt.reminderSentAt = undefined; // new slot ⇒ new reminder
-    await persist();
-  }
-  return appt;
-}
+export const rescheduleAppointment = (id: string, date: string, time: string) =>
+  edit<Appointment>("appointment", id, (a) => {
+    a.date = date;
+    a.time = time;
+    a.reminderSentAt = undefined; // new slot ⇒ new reminder
+  });
 
-export async function markAppointmentReminded(id: string) {
-  const store = await load();
-  const appt = store.appointments.find((a) => a.id === id);
-  if (appt) {
-    appt.reminderSentAt = new Date().toISOString();
-    await persist();
-  }
-  return appt;
-}
+export const markAppointmentReminded = (id: string) =>
+  edit<Appointment>("appointment", id, (a) => {
+    a.reminderSentAt = new Date().toISOString();
+  });
 
-export async function setAppointmentStatus(
-  id: string,
-  status: Appointment["status"]
-) {
-  const store = await load();
-  const appt = store.appointments.find((a) => a.id === id);
-  if (appt) {
-    appt.status = status;
-    await persist();
-  }
-  return appt;
-}
+export const setAppointmentStatus = (id: string, status: Appointment["status"]) =>
+  edit<Appointment>("appointment", id, (a) => {
+    a.status = status;
+  });
 
 // Cancelling frees a slot — notify the first caller waiting for that date.
 // Returns the notified waitlist entry (for SMS), or null.
 export async function cancelAndPromoteWaitlist(id: string) {
-  const store = await load();
-  const appt = store.appointments.find((a) => a.id === id);
-  if (!appt) return { appt: null, promoted: null };
-  appt.status = "cancelled";
-  const waiting = store.waitlist.find(
-    (w) =>
-      w.businessId === appt.businessId &&
-      w.date === appt.date &&
-      w.status === "waiting"
-  );
-  if (waiting) {
-    waiting.status = "notified";
-    waiting.notifiedAt = new Date().toISOString();
-  }
-  await persist();
-  return { appt, promoted: waiting ?? null };
+  const existing = await getAppointment(id);
+  if (!existing) return { appt: null, promoted: null };
+  return withCalendarLock(existing.businessId, async () => {
+    const alreadyCancelled = (await getAppointment(id))?.status === "cancelled";
+    const appt = (await setAppointmentStatus(id, "cancelled")) ?? null;
+    if (!appt || alreadyCancelled) return { appt, promoted: null };
+    const next = await nextWaitingFor(appt.businessId, appt.date);
+    const promoted = next ? await setWaitlistStatus(next.id, "notified") : undefined;
+    return { appt, promoted: promoted ?? null };
+  });
 }
 
 // ---------- Orders ----------
-export async function getOrders(businessId?: string) {
-  const store = await load();
-  return businessId
-    ? store.orders.filter((o) => o.businessId === businessId)
-    : store.orders;
-}
+export const getOrders = (businessId?: string) => store().list<Order>("order", businessId);
 
-export async function addOrder(order: Order) {
-  const store = await load();
-  store.orders.push(order);
-  await persist();
-  return order;
-}
+export const addOrder = (order: Order) => store().put("order", order);
 
-export async function setOrderStatus(id: string, status: Order["status"]) {
-  const store = await load();
-  const order = store.orders.find((o) => o.id === id);
-  if (order) {
+export const setOrderStatus = (id: string, status: Order["status"]) =>
+  edit<Order>("order", id, (order) => {
     order.status = status;
     // Kitchen confirmed → estimate readiness; done → clear the estimate.
     if (status === "confirmed") {
@@ -213,90 +129,44 @@ export async function setOrderStatus(id: string, status: Order["status"]) {
     } else if (status === "completed" || status === "cancelled") {
       order.estimatedReadyAt = undefined;
     }
-    await persist();
-  }
-  return order;
-}
+  });
 
 // ---------- Action items ----------
-export async function getActionItems(businessId?: string) {
-  const store = await load();
-  return businessId
-    ? store.actionItems.filter((a) => a.businessId === businessId)
-    : store.actionItems;
-}
+export const getActionItems = (businessId?: string) =>
+  store().list<ActionItem>("task", businessId);
 
-export async function addActionItem(item: ActionItem) {
-  const store = await load();
-  store.actionItems.push(item);
-  await persist();
-  return item;
-}
+export const addActionItem = (item: ActionItem) => store().put("task", item);
 
-export async function setActionItemDone(id: string, done: boolean) {
-  const store = await load();
-  const item = store.actionItems.find((a) => a.id === id);
-  if (item) {
+export const setActionItemDone = (id: string, done: boolean) =>
+  edit<ActionItem>("task", id, (item) => {
     item.done = done;
-    await persist();
-  }
-  return item;
-}
+  });
 
 // ---------- Waitlist ----------
-export async function getWaitlist(businessId?: string) {
-  const store = await load();
-  return businessId
-    ? store.waitlist.filter((w) => w.businessId === businessId)
-    : store.waitlist;
-}
+export const getWaitlist = (businessId?: string) =>
+  store().list<WaitlistEntry>("waitlist", businessId);
 
-export async function addWaitlistEntry(entry: WaitlistEntry) {
-  const store = await load();
-  store.waitlist.push(entry);
-  await persist();
-  return entry;
-}
+export const addWaitlistEntry = (entry: WaitlistEntry) => store().put("waitlist", entry);
 
-export async function setWaitlistStatus(
-  id: string,
-  status: WaitlistEntry["status"]
-) {
-  const store = await load();
-  const entry = store.waitlist.find((w) => w.id === id);
-  if (entry) {
+export const setWaitlistStatus = (id: string, status: WaitlistEntry["status"]) =>
+  edit<WaitlistEntry>("waitlist", id, (entry) => {
     entry.status = status;
     if (status === "notified") entry.notifiedAt = new Date().toISOString();
-    await persist();
-  }
-  return entry;
-}
+  });
 
 // The first caller waiting for this date, if any.
 export async function nextWaitingFor(businessId: string, date: string) {
-  const store = await load();
-  return store.waitlist.find(
-    (w) => w.businessId === businessId && w.date === date && w.status === "waiting"
+  return (await getWaitlist(businessId)).find(
+    (w) => w.date === date && w.status === "waiting"
   );
 }
 
 // ---------- Call logs ----------
-export async function getCalls(businessId?: string) {
-  const store = await load();
-  return businessId
-    ? store.calls.filter((c) => c.businessId === businessId)
-    : store.calls;
-}
+export const getCalls = (businessId?: string) => store().list<CallLog>("call", businessId);
 
-export async function getCall(id: string) {
-  return (await load()).calls.find((c) => c.id === id);
-}
+export const getCall = (id: string) => store().get<CallLog>("call", id);
 
-export async function upsertCall(call: CallLog) {
-  const store = await load();
-  const idx = store.calls.findIndex((c) => c.id === call.id);
-  if (idx >= 0) store.calls[idx] = call;
-  else store.calls.push(call);
-  await persist();
-  return call;
-}
+export const upsertCall = (call: CallLog) => store().put("call", call);
+
+export const editCall = (id: string, change: (call: CallLog) => void) =>
+  edit<CallLog>("call", id, change);

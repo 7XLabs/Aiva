@@ -1,0 +1,43 @@
+# docker compose up -d   →  http://localhost:3000
+#
+# AIVA with Postgres. Works without any keys (scripted demo). Put your settings
+# in a file called .env next to this one; .env.example lists them all.
+services:
+  aiva:
+    image: ghcr.io/7xlabs/aiva:latest
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Only this machine can reach AIVA until you put a reverse proxy with
+    # HTTPS in front of it.
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://aiva:${POSTGRES_PASSWORD:-aiva}@db:5432/aiva
+      # Fine while only this machine can reach it. Set DASHBOARD_TOKEN and
+      # remove this line before you expose AIVA to the internet.
+      AIVA_OPEN_DASHBOARD: ${AIVA_OPEN_DASHBOARD:-true}
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aiva
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiva}
+      POSTGRES_DB: aiva
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiva"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db:

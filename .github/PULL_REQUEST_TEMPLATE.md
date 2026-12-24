@@ -1,10 +1,9 @@
-## What does this PR do?
+## What and why
 
-<!-- One or two sentences. -->
+<!-- What changes, and what was wrong or missing before. -->
 
-## Checklist
+## Checks
 
-- [ ] `npm run build` passes
-- [ ] `npm test` passes
-- [ ] New agent tools validate their inputs server-side
-- [ ] Docs updated if behavior changed
+- [ ] `npm run typecheck`, `npm test` and `npm run build` pass
+- [ ] New or fixed behavior has a test
+- [ ] Docs and `.env.example` match, if something visible changed

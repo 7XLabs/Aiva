@@ -17,7 +17,8 @@ A clear description of what's broken.
 What you expected to happen.
 
 **Environment**
-- Deployment: local dev / Vercel / other
+- Running with: `npm run dev` / Docker / Vercel / other
+- Model and provider (`npm run doctor` shows it):
 - Node version:
 - Browser (for demo issues):
 

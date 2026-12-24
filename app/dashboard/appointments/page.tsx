@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { csvCell, localToday } from "@/lib/format";
 import { useDashboardData } from "@/lib/useDashboardData";
 import type { Appointment } from "@/lib/types";
 
@@ -37,13 +38,13 @@ export default function AppointmentsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: a.id, date, time }),
     });
-    if (!res.ok) alert("Reschedule failed — check the date/time format.");
+    if (!res.ok) alert((await res.json()).error ?? "Reschedule failed.");
   }
 
   const appts = (data?.appointments ?? [])
     .filter((a) => {
       if (dateFilter === "all") return true;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localToday();
       if (dateFilter === "today") return a.date === today;
       if (dateFilter === "upcoming") return a.date >= today;
       return a.date < today; // past
@@ -53,16 +54,15 @@ export default function AppointmentsPage() {
     .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
 
   function exportCsv() {
-    const esc = (s: string | number) => `"${String(s).replace(/"/g, '""')}"`;
     const rows = [
       ["customer", "service", "date", "time", "phone", "status"],
       ...appts.map((a) => [a.customerName, a.serviceName, a.date, a.time, a.customerPhone, a.status]),
     ];
-    const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const el = document.createElement("a");
     el.href = url;
-    el.download = `aiva-appointments-${new Date().toISOString().slice(0, 10)}.csv`;
+    el.download = `aiva-appointments-${localToday()}.csv`;
     el.click();
     URL.revokeObjectURL(url);
   }

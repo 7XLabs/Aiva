@@ -199,7 +199,7 @@ export default function AnalyticsPage() {
           ) : (
             <div className="flex h-20 items-end gap-2">
               {revenueDays.map(([day, v]) => (
-                <div key={day} className="flex flex-1 flex-col items-center gap-1" title={`${day}: $${v.toFixed(2)}`}>
+                <div key={day} className="flex flex-1 flex-col items-center gap-1" title={`${day}: ${v.toFixed(2)}`}>
                   <div
                     className="w-full rounded-t bg-gradient-to-t from-emerald-600 to-emerald-400"
                     style={{ height: `${maxRevenue ? Math.max(8, (v / maxRevenue) * 100) : 8}%` }}

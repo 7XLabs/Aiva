@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { localToday } from "@/lib/format";
+import { useMoney } from "@/components/BusinessFilter";
 import { useDashboardData } from "@/lib/useDashboardData";
 
 export default function DashboardOverview() {
   const { data } = useDashboardData();
+  const { totals } = useMoney();
 
   const stats = [
     { label: "Total calls", value: data?.calls.length ?? "—", href: "/dashboard/calls", icon: "📞" },
@@ -12,13 +15,13 @@ export default function DashboardOverview() {
     { label: "Orders", value: data?.orders.length ?? "—", href: "/dashboard/orders", icon: "🍽️" },
     {
       label: "Revenue (orders)",
-      value: data ? `$${data.orders.reduce((s, o) => s + o.total, 0).toFixed(2)}` : "—",
+      value: data ? totals(data.orders.filter((o) => o.status !== "cancelled")) : "—",
       href: "/dashboard/orders",
       icon: "💰",
     },
   ];
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const todaysAppts = (data?.appointments ?? [])
     .filter((a) => a.date === today && a.status === "confirmed")
     .sort((a, b) => a.time.localeCompare(b.time));

@@ -6,6 +6,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { formatMoney } from "@/lib/money";
 import type { Business } from "@/lib/types";
 
 interface FilterState {
@@ -24,13 +25,34 @@ export function useBusinessFilter() {
   return useContext(Ctx);
 }
 
+// Amounts in the currency of the business they belong to. Totals over several
+// businesses never add dollars to euros: they read "$120 + €45".
+export function useMoney() {
+  const { businesses } = useBusinessFilter();
+  const of = (id: string) => businesses.find((b) => b.id === id);
+  return {
+    money: (amount: number, businessId: string) => formatMoney(amount, of(businessId)),
+    totals: (rows: { businessId: string; total: number }[]) => {
+      const sums = new Map<string, number>();
+      for (const r of rows) {
+        const currency = of(r.businessId)?.currency ?? "USD";
+        sums.set(currency, (sums.get(currency) ?? 0) + r.total);
+      }
+      if (!sums.size) return formatMoney(0, businesses[0]);
+      return [...sums]
+        .map(([currency, sum]) => formatMoney(Math.round(sum * 100) / 100, { currency }))
+        .join(" + ");
+    },
+  };
+}
+
 export function BusinessProvider({ children }: { children: React.ReactNode }) {
   const [businessId, setBusinessIdState] = useState<string | null>(null);
   const [businesses, setBusinesses] = useState<Business[]>([]);
 
   useEffect(() => {
     fetch("/api/businesses")
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : []))
       .then(setBusinesses)
       .catch(() => {});
     const saved = localStorage.getItem("aiva.businessFilter");

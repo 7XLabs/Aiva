@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
+import { BusinessProvider, BusinessSelect } from "@/components/BusinessFilter";
+import CommandPalette from "@/components/CommandPalette";
 import Navbar from "@/components/Navbar";
+import Sidebar from "@/components/Sidebar";
 
 export const metadata: Metadata = {
   title: "Dashboard",
   robots: { index: false },
 };
-import Sidebar from "@/components/Sidebar";
-import CommandPalette from "@/components/CommandPalette";
-import { BusinessProvider, BusinessSelect } from "@/components/BusinessFilter";
 
 export default function DashboardLayout({
   children,
@@ -18,9 +18,9 @@ export default function DashboardLayout({
     <BusinessProvider>
       <CommandPalette />
       <Navbar />
-      <div className="container-page flex gap-8 py-8">
-        <aside className="hidden w-52 shrink-0 md:block">
-          <div className="sticky top-24">
+      <div className="container-page flex flex-col gap-6 py-6 md:flex-row md:gap-8 md:py-8">
+        <aside className="shrink-0 print:hidden md:w-52">
+          <div className="md:sticky md:top-24">
             <div className="mb-4">
               <BusinessSelect />
             </div>

@@ -23,3 +23,19 @@ export function callDuration(startedAt: string, endedAt?: string): string | null
   const s = sec % 60;
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
+
+// Today where the person looking at the dashboard is, as YYYY-MM-DD.
+export function localToday(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// Callers choose their own names. One starting with "=" would run as a
+// formula when the export is opened in a spreadsheet, so it gets a quote.
+export function csvCell(value: string | number): string {
+  const text = String(value);
+  const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) && !/^\+?[\d\s().-]+$/.test(text)
+    ? `'${text}`
+    : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}

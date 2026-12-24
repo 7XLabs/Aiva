@@ -1,11 +1,14 @@
 "use client";
 
+import { localToday } from "@/lib/format";
+import { useMoney } from "@/components/BusinessFilter";
 import { useDashboardData } from "@/lib/useDashboardData";
 
 // A clean, printable day sheet for the front desk — hit Ctrl-P.
 export default function DaySheetPage() {
   const { data } = useDashboardData();
-  const today = new Date().toISOString().slice(0, 10);
+  const { money } = useMoney();
+  const today = localToday();
 
   const appts = (data?.appointments ?? [])
     .filter((a) => a.date === today && a.status === "confirmed")
@@ -13,7 +16,7 @@ export default function DaySheetPage() {
 
   const orders = (data?.orders ?? []).filter(
     (o) =>
-      o.createdAt.slice(0, 10) === today &&
+      localToday(new Date(o.createdAt)) === today &&
       o.status !== "completed" &&
       o.status !== "cancelled"
   );
@@ -83,7 +86,7 @@ export default function DaySheetPage() {
                 {o.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}
                 {" · "}
                 <span className="text-slate-400 print:text-black">
-                  ${o.total.toFixed(2)} · {o.type} · {o.status}
+                  {money(o.total, o.businessId)} · {o.type} · {o.status}
                 </span>
               </li>
             ))}

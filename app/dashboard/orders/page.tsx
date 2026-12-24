@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { csvCell, localToday } from "@/lib/format";
+import { useMoney } from "@/components/BusinessFilter";
 import { useDashboardData } from "@/lib/useDashboardData";
 import type { Order } from "@/lib/types";
 
@@ -20,6 +22,7 @@ const NEXT_STATUS: Partial<Record<Order["status"], Order["status"]>> = {
 
 export default function OrdersPage() {
   const { data } = useDashboardData();
+  const { money } = useMoney();
   const [overrides, setOverrides] = useState<Record<string, Order["status"]>>({});
 
   async function advance(o: Order) {
@@ -34,7 +37,6 @@ export default function OrdersPage() {
   }
 
   function exportCsv() {
-    const esc = (s: string | number) => `"${String(s).replace(/"/g, '""')}"`;
     const rows = [
       ["created", "customer", "phone", "items", "total", "type", "status"],
       ...orders.map((o) => [
@@ -47,11 +49,11 @@ export default function OrdersPage() {
         o.status,
       ]),
     ];
-    const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `aiva-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `aiva-orders-${localToday()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -105,7 +107,7 @@ export default function OrdersPage() {
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-lg font-bold">${o.total.toFixed(2)}</span>
+                <span className="text-lg font-bold">{money(o.total, o.businessId)}</span>
                 <span
                   className={`rounded-full px-3 py-1 text-xs ${
                     STATUS_COLORS[o.status] ?? ""
@@ -133,7 +135,7 @@ export default function OrdersPage() {
                     ) : null}
                   </span>
                   <span className="text-slate-400">
-                    ${(it.price * it.quantity).toFixed(2)}
+                    {money(it.price * it.quantity, o.businessId)}
                   </span>
                 </li>
               ))}

@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import type { Business } from "@/lib/types";
 import type { FaqSuggestion } from "@/lib/faqSuggest";
+import ConnectCard from "@/components/ConnectCard";
 
 export default function SettingsPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [selected, setSelected] = useState<Business | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<FaqSuggestion[]>([]);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestNote, setSuggestNote] = useState<string | null>(null);
@@ -69,12 +71,14 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(selected),
       });
-      if (res.ok) {
-        setSavedAt(Date.now());
-        setBusinesses((bs) =>
-          bs.map((b) => (b.id === selected.id ? selected : b))
-        );
-      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Couldn't save.");
+      setSelected(data);
+      setSavedAt(Date.now());
+      setSaveError(null);
+      setBusinesses((bs) => bs.map((b) => (b.id === data.id ? data : b)));
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "Couldn't save.");
     } finally {
       setSaving(false);
     }
@@ -157,6 +161,16 @@ export default function SettingsPage() {
             value={selected.staffPhone ?? ""}
             onChange={(v) => update({ staffPhone: v || undefined })}
           />
+          <Field
+            label="Time zone (e.g. Europe/Berlin; empty = the server's)"
+            value={selected.timezone ?? ""}
+            onChange={(v) => update({ timezone: v })}
+          />
+          <Field
+            label="Currency (three letters, e.g. USD, EUR, INR)"
+            value={selected.currency ?? ""}
+            onChange={(v) => update({ currency: v })}
+          />
         </div>
       </div>
 
@@ -204,14 +218,10 @@ export default function SettingsPage() {
               Holiday closures — comma-separated dates (YYYY-MM-DD), never bookable
             </span>
             <input
-              value={(selected.holidays ?? []).join(", ")}
+              key={selected.id}
+              defaultValue={(selected.holidays ?? []).join(", ")}
               onChange={(e) =>
-                update({
-                  holidays: e.target.value
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)),
-                })
+                update({ holidays: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })
               }
               placeholder="2026-12-25, 2027-01-01"
               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2"
@@ -448,6 +458,8 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <ConnectCard businessId={selected.id} />
+
       <div className="card mt-6 border-amber-500/30">
         <h2 className="font-semibold">📢 Emergency broadcast</h2>
         <p className="mt-1 text-xs text-slate-500">
@@ -499,6 +511,11 @@ export default function SettingsPage() {
       </div>
 
       <div className="sticky bottom-4 mt-6 flex items-center justify-end gap-3">
+        {saveError && (
+          <span role="alert" className="rounded-lg bg-red-950 px-3 py-2 text-sm text-red-300">
+            {saveError}
+          </span>
+        )}
         {savedAt && Date.now() - savedAt < 4000 && (
           <span className="text-sm text-emerald-400">Saved ✓</span>
         )}

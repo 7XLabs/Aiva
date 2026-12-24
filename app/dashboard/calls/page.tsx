@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useDashboardData } from "@/lib/useDashboardData";
-import { callDuration, relativeTime } from "@/lib/format";
+import { callDuration, csvCell, localToday, relativeTime } from "@/lib/format";
 
 // Inline staff note editor with debounced autosave.
 function StaffNote({ callId, initial }: { callId: string; initial?: string }) {
@@ -52,6 +52,8 @@ const OUTCOME_COLORS: Record<string, string> = {
   missed: "bg-red-500/15 text-red-300",
 };
 
+const CHANNEL = { web: "web chat", sms: "SMS", whatsapp: "WhatsApp" };
+
 export default function CallsPage() {
   const { data } = useDashboardData();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -73,7 +75,6 @@ export default function CallsPage() {
   const outcomes = Array.from(new Set(allCalls.map((c) => c.outcome)));
 
   function exportCsv() {
-    const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
     const rows = [
       ["started_at", "caller", "channel", "language", "outcome", "sentiment", "summary"],
       ...calls.map((c) => [
@@ -86,11 +87,11 @@ export default function CallsPage() {
         c.summary ?? "",
       ]),
     ];
-    const csv = rows.map((r) => r.map(esc).join(",")).join("\n");
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `aiva-calls-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `aiva-calls-${localToday()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -146,9 +147,9 @@ export default function CallsPage() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-sm font-medium">
                   {c.callerPhone}
-                  {c.channel === "web" && (
+                  {c.channel && c.channel !== "phone" && (
                     <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                      web demo
+                      {CHANNEL[c.channel]}
                     </span>
                   )}
                   {c.sentiment && (

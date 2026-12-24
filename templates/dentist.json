@@ -1,0 +1,64 @@
+{
+  "emoji": "🦷",
+  "label": "Dental practice",
+  "name": "Bright Smile Dental",
+  "type": "clinic",
+  "phone": "+1 555 010 0100",
+  "address": "21 Park Road, Mumbai",
+  "hours": "Mon-Sat 10:00-14:00, 16:00-20:00",
+  "timezone": "Asia/Kolkata",
+  "currency": "INR",
+  "languages": [
+    "en",
+    "hi"
+  ],
+  "services": [
+    {
+      "name": "Dental Checkup",
+      "durationMinutes": 30,
+      "price": 500
+    },
+    {
+      "name": "Teeth Cleaning",
+      "durationMinutes": 45,
+      "price": 1500
+    },
+    {
+      "name": "Filling",
+      "durationMinutes": 45,
+      "price": 2000
+    },
+    {
+      "name": "Root Canal Consultation",
+      "durationMinutes": 30,
+      "price": 800
+    },
+    {
+      "name": "Teeth Whitening",
+      "durationMinutes": 60,
+      "price": 8000
+    }
+  ],
+  "faqs": [
+    {
+      "question": "I have a toothache, can I come today?",
+      "answer": "Yes. We keep a few same-day slots for pain and emergencies, so we'll offer you the first free one."
+    },
+    {
+      "question": "Do you treat children?",
+      "answer": "Yes, we see children from age three."
+    },
+    {
+      "question": "Do you take insurance?",
+      "answer": "We give you an itemised bill that you can claim from your insurer."
+    },
+    {
+      "question": "Which payments do you accept?",
+      "answer": "Cash, UPI and all major cards."
+    },
+    {
+      "question": "Is there parking?",
+      "answer": "There is street parking in front of the clinic."
+    }
+  ]
+}

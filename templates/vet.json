@@ -1,0 +1,60 @@
+{
+  "emoji": "🐾",
+  "label": "Veterinary clinic",
+  "name": "Happy Paws Vet",
+  "type": "clinic",
+  "phone": "+1 555 010 0100",
+  "address": "5 Birch Lane, Portland, OR",
+  "hours": "Mon-Fri 8:00-18:00, Sat 9:00-13:00",
+  "timezone": "America/Los_Angeles",
+  "currency": "USD",
+  "languages": [
+    "en",
+    "es"
+  ],
+  "services": [
+    {
+      "name": "Wellness Exam",
+      "durationMinutes": 30,
+      "price": 65
+    },
+    {
+      "name": "Vaccination",
+      "durationMinutes": 15,
+      "price": 35
+    },
+    {
+      "name": "Sick Pet Visit",
+      "durationMinutes": 30,
+      "price": 75
+    },
+    {
+      "name": "Nail Trim",
+      "durationMinutes": 15,
+      "price": 20
+    },
+    {
+      "name": "Dental Cleaning Consultation",
+      "durationMinutes": 30,
+      "price": 50
+    }
+  ],
+  "faqs": [
+    {
+      "question": "My pet ate something poisonous!",
+      "answer": "That's an emergency. If we're open, come in right now. Otherwise go to the nearest 24-hour animal hospital."
+    },
+    {
+      "question": "Which animals do you treat?",
+      "answer": "Dogs, cats, rabbits and small pets."
+    },
+    {
+      "question": "Do I need an appointment?",
+      "answer": "Yes, except in an emergency."
+    },
+    {
+      "question": "How can I get a prescription refill?",
+      "answer": "I'll pass your pet's name and medication to the vet, and we'll call you when it's ready."
+    }
+  ]
+}

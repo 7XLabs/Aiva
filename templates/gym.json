@@ -1,0 +1,58 @@
+{
+  "emoji": "🏋️",
+  "label": "Gym & fitness studio",
+  "name": "Ironwood Fitness",
+  "type": "general",
+  "phone": "+1 555 010 0100",
+  "address": "77 Harbour Road, Sydney",
+  "hours": "Mon-Fri 5:30-21:00, Sat-Sun 7:00-18:00",
+  "timezone": "Australia/Sydney",
+  "currency": "AUD",
+  "languages": [
+    "en"
+  ],
+  "services": [
+    {
+      "name": "Free Trial Session",
+      "durationMinutes": 60,
+      "price": 0
+    },
+    {
+      "name": "Personal Training",
+      "durationMinutes": 60,
+      "price": 85
+    },
+    {
+      "name": "Membership Tour",
+      "durationMinutes": 30,
+      "price": 0
+    },
+    {
+      "name": "Nutrition Consultation",
+      "durationMinutes": 45,
+      "price": 70
+    }
+  ],
+  "faqs": [
+    {
+      "question": "How much is a membership?",
+      "answer": "Memberships start at 25 dollars a week with no lock-in contract."
+    },
+    {
+      "question": "Can I try before I join?",
+      "answer": "Yes, your first session is free. I can book it for you now."
+    },
+    {
+      "question": "What classes do you have?",
+      "answer": "Strength, HIIT, yoga and spin, every day of the week."
+    },
+    {
+      "question": "How do I cancel or pause my membership?",
+      "answer": "You can pause for up to eight weeks. I'll ask the team to call you back and sort it out."
+    },
+    {
+      "question": "Do you have showers?",
+      "answer": "Yes, showers, lockers and towels are included."
+    }
+  ]
+}

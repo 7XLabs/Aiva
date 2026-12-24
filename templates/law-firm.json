@@ -1,0 +1,59 @@
+{
+  "emoji": "⚖️",
+  "label": "Law firm",
+  "name": "Harper and Lane Law",
+  "type": "general",
+  "phone": "+1 555 010 0100",
+  "address": "200 Court Square, Chicago, IL",
+  "hours": "Mon-Fri 9:00-17:30",
+  "timezone": "America/Chicago",
+  "currency": "USD",
+  "languages": [
+    "en",
+    "es"
+  ],
+  "services": [
+    {
+      "name": "Initial Consultation",
+      "durationMinutes": 30,
+      "price": 0
+    },
+    {
+      "name": "Family Law Consultation",
+      "durationMinutes": 60,
+      "price": 180
+    },
+    {
+      "name": "Estate Planning Consultation",
+      "durationMinutes": 60,
+      "price": 180
+    },
+    {
+      "name": "Contract Review Meeting",
+      "durationMinutes": 45,
+      "price": 150
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Is the first consultation free?",
+      "answer": "Yes, the first 30-minute consultation is free and confidential."
+    },
+    {
+      "question": "Which areas do you cover?",
+      "answer": "Family law, estate planning, contracts and small business matters."
+    },
+    {
+      "question": "Can you give me legal advice on the phone?",
+      "answer": "I can't give legal advice, but I can book you with an attorney or have one call you back."
+    },
+    {
+      "question": "What should I bring?",
+      "answer": "Photo ID and any letters, contracts or court papers about your matter."
+    },
+    {
+      "question": "Do you offer video meetings?",
+      "answer": "Yes, any consultation can be held by video. Just say so when you book."
+    }
+  ]
+}

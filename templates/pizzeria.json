@@ -1,0 +1,102 @@
+{
+  "emoji": "🍕",
+  "label": "Pizzeria & takeaway",
+  "name": "Forno Vecchio",
+  "type": "restaurant",
+  "phone": "+1 555 010 0100",
+  "address": "Via Roma 12, Bologna",
+  "hours": "Tue-Sun 12:00-14:30, 18:00-23:00",
+  "timezone": "Europe/Rome",
+  "currency": "EUR",
+  "languages": [
+    "en",
+    "it",
+    "de"
+  ],
+  "services": [
+    {
+      "name": "Table for 2",
+      "durationMinutes": 90,
+      "price": 0
+    },
+    {
+      "name": "Table for 4",
+      "durationMinutes": 90,
+      "price": 0
+    },
+    {
+      "name": "Table for 6",
+      "durationMinutes": 120,
+      "price": 0
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Do you deliver?",
+      "answer": "Yes, within 5 kilometres. Delivery costs 2 euros."
+    },
+    {
+      "question": "Do you have gluten-free pizza?",
+      "answer": "Yes, any pizza can be made with a gluten-free base for 2 euros more. Our kitchen does handle flour."
+    },
+    {
+      "question": "Do you have vegan options?",
+      "answer": "Yes, the Marinara is vegan, and we can use vegan mozzarella on request."
+    },
+    {
+      "question": "How long does an order take?",
+      "answer": "About 20 minutes for pickup and 40 for delivery."
+    }
+  ],
+  "menu": [
+    {
+      "name": "Margherita",
+      "description": "Tomato, mozzarella, basil",
+      "price": 8,
+      "category": "Pizza",
+      "available": true
+    },
+    {
+      "name": "Marinara",
+      "description": "Tomato, garlic, oregano",
+      "price": 7,
+      "category": "Pizza",
+      "available": true
+    },
+    {
+      "name": "Diavola",
+      "description": "Spicy salami, mozzarella",
+      "price": 10,
+      "category": "Pizza",
+      "available": true
+    },
+    {
+      "name": "Quattro Formaggi",
+      "description": "Four cheeses",
+      "price": 11,
+      "category": "Pizza",
+      "available": true
+    },
+    {
+      "name": "Caesar Salad",
+      "description": "Romaine, parmesan, croutons",
+      "price": 9,
+      "category": "Salads",
+      "available": true
+    },
+    {
+      "name": "Tiramisu",
+      "description": "Made in-house",
+      "price": 6,
+      "category": "Dessert",
+      "available": true
+    },
+    {
+      "name": "Sparkling Water",
+      "description": "75 cl",
+      "price": 3,
+      "category": "Drinks",
+      "available": true
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "emoji": "🏡",
+  "label": "Real estate agency",
+  "name": "Keystone Realty",
+  "type": "general",
+  "phone": "+1 555 010 0100",
+  "address": "14 Lake Avenue, Toronto",
+  "hours": "Mon-Fri 9:00-18:00, Sat 10:00-16:00",
+  "timezone": "America/Toronto",
+  "currency": "CAD",
+  "languages": [
+    "en",
+    "fr"
+  ],
+  "services": [
+    {
+      "name": "Property Viewing",
+      "durationMinutes": 30,
+      "price": 0
+    },
+    {
+      "name": "Home Valuation",
+      "durationMinutes": 45,
+      "price": 0
+    },
+    {
+      "name": "Buyer Consultation",
+      "durationMinutes": 45,
+      "price": 0
+    },
+    {
+      "name": "Rental Consultation",
+      "durationMinutes": 30,
+      "price": 0
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Is this property still available?",
+      "answer": "Tell me the address or listing number and I'll have the listing agent confirm and call you back today."
+    },
+    {
+      "question": "How do I arrange a viewing?",
+      "answer": "I can book a viewing slot for you now. Which property is it, and what day suits you?"
+    },
+    {
+      "question": "What does it cost to sell with you?",
+      "answer": "Our commission is agreed up front in writing. The home valuation is free, and that's the best place to start."
+    },
+    {
+      "question": "Do you handle rentals?",
+      "answer": "Yes, for both tenants and landlords."
+    }
+  ]
+}

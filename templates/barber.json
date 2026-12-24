@@ -1,0 +1,59 @@
+{
+  "emoji": "💈",
+  "label": "Barbershop",
+  "name": "Old Town Barbers",
+  "type": "salon",
+  "phone": "+1 555 010 0100",
+  "address": "8 Market Street, London",
+  "hours": "Tue-Fri 9:00-19:00, Sat 9:00-17:00",
+  "timezone": "Europe/London",
+  "currency": "GBP",
+  "languages": [
+    "en"
+  ],
+  "services": [
+    {
+      "name": "Haircut",
+      "durationMinutes": 30,
+      "price": 24
+    },
+    {
+      "name": "Skin Fade",
+      "durationMinutes": 45,
+      "price": 28
+    },
+    {
+      "name": "Beard Trim",
+      "durationMinutes": 20,
+      "price": 14
+    },
+    {
+      "name": "Haircut and Beard",
+      "durationMinutes": 50,
+      "price": 36
+    },
+    {
+      "name": "Kids Cut",
+      "durationMinutes": 30,
+      "price": 18
+    }
+  ],
+  "faqs": [
+    {
+      "question": "Can I just walk in?",
+      "answer": "You can, but booked customers go first. Booking takes under a minute."
+    },
+    {
+      "question": "Can I ask for a particular barber?",
+      "answer": "Yes, tell us the name and we'll note it on your booking."
+    },
+    {
+      "question": "What if I'm running late?",
+      "answer": "We hold your chair for ten minutes. After that we may need to move you to the next free slot."
+    },
+    {
+      "question": "Do you take cards?",
+      "answer": "Yes, card, contactless and cash."
+    }
+  ]
+}

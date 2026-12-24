@@ -1,0 +1,59 @@
+{
+  "emoji": "🔧",
+  "label": "Plumber & home services",
+  "name": "Rapid Flow Plumbing",
+  "type": "general",
+  "phone": "+1 555 010 0100",
+  "address": "Serving Austin, TX and 25 miles around",
+  "hours": "Mon-Fri 7:00-18:00, Sat 8:00-14:00",
+  "timezone": "America/Chicago",
+  "currency": "USD",
+  "languages": [
+    "en",
+    "es"
+  ],
+  "services": [
+    {
+      "name": "Repair Visit",
+      "durationMinutes": 60,
+      "price": 95
+    },
+    {
+      "name": "Drain Cleaning",
+      "durationMinutes": 90,
+      "price": 160
+    },
+    {
+      "name": "Water Heater Inspection",
+      "durationMinutes": 60,
+      "price": 95
+    },
+    {
+      "name": "Installation Estimate",
+      "durationMinutes": 45,
+      "price": 0
+    }
+  ],
+  "faqs": [
+    {
+      "question": "I have a burst pipe, what do I do?",
+      "answer": "Close the main water valve first, usually by the meter or where the pipe enters the house. Then give me your address and I'll have our on-call plumber ring you right away."
+    },
+    {
+      "question": "How much does a visit cost?",
+      "answer": "A repair visit is 95 dollars and covers the first hour. Parts are extra, and you approve the price before we start."
+    },
+    {
+      "question": "I smell gas!",
+      "answer": "Leave the house now, don't touch any switches, and call 911 or your gas company from outside."
+    },
+    {
+      "question": "Which areas do you serve?",
+      "answer": "Austin and everything within about 25 miles."
+    },
+    {
+      "question": "Are you licensed?",
+      "answer": "Yes, all our plumbers are licensed and insured."
+    }
+  ]
+}

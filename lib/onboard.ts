@@ -1,20 +1,21 @@
 // AI self-onboarding: the owner describes their business in plain language
-// and Claude generates the full AIVA configuration — services, FAQs, menu,
+// and the model generates the full AIVA configuration — services, FAQs, menu,
 // rooms, languages — via structured output.
-import Anthropic from "@anthropic-ai/sdk";
 import { newId } from "./db";
-import type { Business } from "./types";
-
-const client = new Anthropic();
+import { getBrain } from "./llm";
+import { isValidTimezone } from "./time";
+import { BUSINESS_TYPES, type Business, type BusinessType } from "./types";
 
 const BUSINESS_SCHEMA = {
   type: "object" as const,
   properties: {
     name: { type: "string" },
-    type: { type: "string", enum: ["clinic", "salon", "restaurant", "hotel"] },
-    phone: { type: "string", description: "Phone number if mentioned, else a plausible placeholder" },
+    type: { type: "string", enum: [...BUSINESS_TYPES], description: "Use general when none of the others fit" },
+    phone: { type: "string", description: "Phone number if mentioned, else empty string" },
     address: { type: "string", description: "Address if mentioned, else empty string" },
-    hours: { type: "string", description: "Opening hours, e.g. 'Mon-Sat 9:00-18:00'" },
+    hours: { type: "string", description: "Opening hours, e.g. 'Mon-Fri 9:00-13:00, 14:00-18:00, Sat 10:00-14:00'" },
+    timezone: { type: "string", description: "IANA time zone for the address, e.g. 'America/New_York'. Empty string if unknown." },
+    currency: { type: "string", description: "ISO 4217 code of the prices, e.g. 'USD', 'INR', 'EUR'" },
     languages: {
       type: "array",
       items: { type: "string", enum: ["en", "hi", "es", "fr", "de", "it", "pt", "ja"] },
@@ -45,7 +46,7 @@ const BUSINESS_SCHEMA = {
         additionalProperties: false,
       },
       description:
-        "6-10 FAQs a caller would actually ask, answered from the description. Where the description is silent, write a sensible answer a small business would give.",
+        "6-10 FAQs a caller would actually ask, answered from the description. Never invent facts: where the description is silent, put [FILL IN] in the answer.",
     },
     menu: {
       type: "array",
@@ -79,37 +80,34 @@ const BUSINESS_SCHEMA = {
     },
   },
   required: [
-    "name", "type", "phone", "address", "hours",
+    "name", "type", "phone", "address", "hours", "timezone", "currency",
     "languages", "services", "faqs", "menu", "rooms",
   ],
   additionalProperties: false,
 };
 
+interface GeneratedBusiness {
+  name: string;
+  type: BusinessType;
+  phone: string;
+  address: string;
+  hours: string;
+  timezone: string;
+  currency: string;
+  languages: string[];
+  services: { name: string; durationMinutes: number; price: number }[];
+  faqs: { question: string; answer: string }[];
+  menu: { name: string; description: string; price: number; category: string }[];
+  rooms: { name: string; pricePerNight: number; capacity: number; available: number }[];
+}
+
 export async function generateBusiness(description: string): Promise<Business> {
-  const response = await client.messages.create({
-    model: "claude-opus-4-8",
-    max_tokens: 4096,
-    output_config: {
-      format: { type: "json_schema", schema: BUSINESS_SCHEMA },
-    },
-    messages: [
-      {
-        role: "user",
-        content: `A business owner wants an AI phone receptionist. From their description below, produce the complete receptionist configuration. Fill gaps with sensible, realistic defaults appropriate to the business type — never leave services or FAQs empty.\n\nDescription:\n${description}`,
-      },
-    ],
+  const raw = await getBrain().json<GeneratedBusiness>({
+    name: "business_setup",
+    schema: BUSINESS_SCHEMA,
+    maxTokens: 8192,
+    prompt: `A business owner wants an AI receptionist. From their description below, produce the complete receptionist configuration. Suggest realistic services and durations for this kind of business when they give none.\n\nDescription:\n${description}`,
   });
-
-  if (response.stop_reason === "refusal") {
-    throw new Error("Could not generate a configuration for this description.");
-  }
-
-  const text = response.content.find(
-    (b): b is Anthropic.TextBlock => b.type === "text"
-  )?.text;
-  if (!text) throw new Error("Empty response from model");
-
-  const raw = JSON.parse(text);
 
   const business: Business = {
     id: newId("biz"),
@@ -118,14 +116,16 @@ export async function generateBusiness(description: string): Promise<Business> {
     phone: raw.phone,
     address: raw.address,
     hours: raw.hours,
+    ...(isValidTimezone(raw.timezone) ? { timezone: raw.timezone } : {}),
+    ...(/^[A-Z]{3}$/.test(raw.currency) ? { currency: raw.currency } : {}),
     languages: raw.languages?.length ? raw.languages : ["en"],
-    services: (raw.services ?? []).map((s: any, i: number) => ({
+    services: (raw.services ?? []).map((s, i) => ({
       id: `svc_${i}`,
       name: s.name,
       durationMinutes: s.durationMinutes,
       price: s.price,
     })),
-    faqs: (raw.faqs ?? []).map((f: any, i: number) => ({
+    faqs: (raw.faqs ?? []).map((f, i) => ({
       id: `f${i}`,
       question: f.question,
       answer: f.answer,
@@ -133,7 +133,7 @@ export async function generateBusiness(description: string): Promise<Business> {
   };
 
   if (raw.type === "restaurant" && raw.menu?.length) {
-    business.menu = raw.menu.map((m: any, i: number) => ({
+    business.menu = raw.menu.map((m, i) => ({
       id: `m${i}`,
       name: m.name,
       description: m.description,
@@ -143,7 +143,7 @@ export async function generateBusiness(description: string): Promise<Business> {
     }));
   }
   if (raw.type === "hotel" && raw.rooms?.length) {
-    business.rooms = raw.rooms.map((r: any, i: number) => ({
+    business.rooms = raw.rooms.map((r, i) => ({
       id: `r${i}`,
       name: r.name,
       pricePerNight: r.pricePerNight,

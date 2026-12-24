@@ -2,6 +2,7 @@
 // (Zapier, n8n, Slack workflows, a custom backend). Fire-and-forget with a
 // short timeout so a slow receiver can never stall a live call.
 import { createHmac } from "crypto";
+import { inBackground } from "./background";
 import type { Business } from "./types";
 
 export type WebhookEventType =
@@ -46,8 +47,9 @@ export function emitWebhook(
   const body = JSON.stringify(event);
   const signature = sign(body);
 
-  // Never await in the call path.
-  void fetch(url, {
+  // Never awaited in the call path. The URL stays out of the log: Zapier and
+  // Slack hook URLs are secrets.
+  inBackground(() => fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -57,6 +59,6 @@ export function emitWebhook(
     body,
     signal: AbortSignal.timeout(5000),
   }).catch((err) => {
-    console.warn(`webhook delivery failed (${type} → ${url}):`, err?.message);
-  });
+    console.warn(`webhook delivery failed (${type}):`, err?.message);
+  }));
 }

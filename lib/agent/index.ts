@@ -1,31 +1,44 @@
-import Anthropic from "@anthropic-ai/sdk";
-import type { Business } from "../types";
-import { buildSystemPrompt, type PromptContext } from "./prompt";
-import { agentTools, executeTool, type ToolOutcome } from "./tools";
+import { BrainError, getBrain, type ChatTurn } from "../llm";
+import type { Business, Channel } from "../types";
+import { buildPromptParts } from "./prompt";
+import { agentTools, executeTool, type AgentEvent } from "./tools";
 
-const client = new Anthropic();
-
-const MODEL = "claude-opus-4-8";
+export type { ChatTurn } from "../llm";
+export type { AgentEvent } from "./tools";
 
 // Live calls can't wait forever: cap the tool loop and the history window.
 const MAX_TOOL_ITERATIONS = 6;
 const MAX_HISTORY_TURNS = 24;
 
-export interface AgentTurnResult {
-  reply: string;
-  events: NonNullable<ToolOutcome["event"]>[];
-  language?: string; // set when the agent switched conversation language
+// One tool the agent used this turn — what the demo shows "under the hood".
+export interface ToolTrace {
+  tool: string;
+  input: Record<string, unknown>;
+  result: string;
+  ok: boolean;
 }
 
-export interface ChatTurn {
-  role: "user" | "assistant";
-  content: string;
+export interface AgentTurnResult {
+  reply: string;
+  events: AgentEvent[];
+  trace: ToolTrace[];
+  language?: string; // set when the agent switched conversation language
+  interrupted?: boolean; // opts.signal fired; reply holds what was written so far
 }
 
 export interface AgentTurnOptions {
   language?: string;
   callerContext?: string;
+  callerPhone?: string; // only a number the carrier vouches for
+  channel?: Channel;
+  actions?: string[]; // results of earlier tool calls in this conversation
+  onText?: (delta: string) => void; // stream the reply as it is written
+  onLanguage?: (code: string) => void; // fires before the first word in it
+  signal?: AbortSignal; // stop: the caller started talking
 }
+
+const TROUBLE =
+  "I'm sorry, I'm having a little trouble right now. Let me connect you to a staff member.";
 
 // Runs one conversational turn: caller says something, AIVA replies.
 // Handles the tool-use loop (check availability → book → confirm, etc).
@@ -35,119 +48,91 @@ export async function runAgentTurn(
   userMessage: string,
   opts: AgentTurnOptions = {}
 ): Promise<AgentTurnResult> {
-  const events: AgentTurnResult["events"] = [];
+  const channel = opts.channel ?? "phone";
+  const events: AgentEvent[] = [];
+  const trace: ToolTrace[] = [];
+  let streamed = "";
+  const say = (delta: string) => {
+    streamed += delta;
+    opts.onText?.(delta);
+  };
   let language: string | undefined;
 
-  const ctx: PromptContext = {
-    language: opts.language,
-    callerContext: opts.callerContext,
+  const finish = (reply: string): AgentTurnResult => ({ reply, events, trace, language });
+  // For lines the model didn't write: they follow whatever was said already.
+  const add = (line: string): AgentTurnResult => {
+    say(streamed ? ` ${line}` : line);
+    return finish(streamed.trim());
+  };
+  const giveUp = (): AgentTurnResult => {
+    events.push("transfer_requested");
+    return add(TROUBLE);
   };
 
-  // Sliding window: very long calls keep only recent turns. The window is
-  // trimmed at a user-turn boundary so roles keep alternating.
-  let windowed = history.slice(-MAX_HISTORY_TURNS);
-  while (windowed.length && windowed[0].role !== "user") windowed = windowed.slice(1);
+  // Sliding window: very long calls keep only recent turns, starting on a
+  // caller turn so roles keep alternating.
+  let recent = history.slice(-MAX_HISTORY_TURNS);
+  while (recent.length && recent[0].role !== "user") recent = recent.slice(1);
 
-  const messages: Anthropic.MessageParam[] = [
-    ...windowed.map((t) => ({ role: t.role, content: t.content })),
-    { role: "user" as const, content: userMessage },
-  ];
+  try {
+    const session = getBrain().start({
+      system: buildPromptParts(business, {
+        language: opts.language,
+        callerContext: opts.callerContext,
+        callerPhone: opts.callerPhone,
+        actions: opts.actions,
+        channel,
+      }),
+      history: recent,
+      message: userMessage,
+      tools: agentTools,
+      business,
+      language: opts.language,
+      callerPhone: opts.callerPhone,
+    });
 
-  for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
-    let response: Anthropic.Message;
-    try {
-      response = await client.messages.create({
-        model: MODEL,
-        max_tokens: 1024,
-        thinking: { type: "adaptive" },
-        output_config: { effort: "low" }, // low latency matters on a live call
-        system: [
-          {
-            type: "text",
-            text: buildSystemPrompt(business, ctx),
-            cache_control: { type: "ephemeral" },
-          },
-        ],
-        tools: agentTools,
-        messages,
-      });
-    } catch (err) {
-      // The SDK already retried 429/5xx twice; whatever is left is not
-      // recoverable inside a live call — degrade gracefully.
-      console.error("agent turn failed", err);
-      if (err instanceof Anthropic.AuthenticationError) {
-        return {
-          reply:
-            "Configuration issue: the Anthropic API key is invalid. Check ANTHROPIC_API_KEY in .env.local and restart the server.",
-          events: [],
-          language,
-        };
-      }
-      if (
-        err instanceof Anthropic.RateLimitError ||
-        err instanceof Anthropic.InternalServerError ||
-        err instanceof Anthropic.APIConnectionError
-      ) {
-        return {
-          reply:
-            "I'm sorry, our line is very busy right now. Let me connect you to a staff member.",
-          events: ["transfer_requested"],
-          language,
-        };
-      }
-      throw err;
-    }
-
-    if (response.stop_reason === "tool_use") {
-      messages.push({ role: "assistant", content: response.content });
-
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
-      for (const block of response.content) {
-        if (block.type !== "tool_use") continue;
-        const outcome = await executeTool(
-          business,
-          block.name,
-          block.input as Record<string, unknown>,
-          { language: ctx.language }
-        );
+    const stream = { onText: say, signal: opts.signal };
+    let step = await session.step([], stream);
+    for (let i = 0; step.toolCalls.length; i++) {
+      if (i === MAX_TOOL_ITERATIONS) return giveUp();
+      const results = [];
+      for (const call of step.toolCalls) {
+        const outcome = await executeTool(business, call.name, call.input, {
+          language: language ?? opts.language,
+          callerPhone: opts.callerPhone,
+          channel,
+        });
         if (outcome.event) events.push(outcome.event);
         if (outcome.language) {
           language = outcome.language;
-          ctx.language = outcome.language;
+          opts.onLanguage?.(outcome.language);
         }
-        toolResults.push({
-          type: "tool_result",
-          tool_use_id: block.id,
-          content: outcome.result,
-          is_error: outcome.isError,
+        trace.push({
+          tool: call.name,
+          input: call.input,
+          result: outcome.result,
+          ok: !outcome.isError,
         });
+        results.push({ id: call.id, content: outcome.result, isError: outcome.isError });
       }
-      messages.push({ role: "user", content: toolResults });
-      continue;
+      if (step.text) say(" "); // "Let me check…" and the answer are two sentences
+      opts.signal?.throwIfAborted();
+      step = await session.step(results, stream);
     }
 
-    if (response.stop_reason === "refusal") {
-      return {
-        reply:
-          "I'm sorry, I can't help with that. Is there anything else I can do for you?",
-        events,
-        language,
-      };
+    if (step.refused) {
+      return add("I'm sorry, I can't help with that. Is there anything else I can do for you?");
     }
-
-    const text = response.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join(" ")
-      .trim();
-
-    return { reply: text || "I'm sorry, could you repeat that?", events, language };
+    if (streamed.trim()) return finish(streamed.trim());
+    return add(events.includes("call_ended") ? "Goodbye!" : "I'm sorry, could you repeat that?");
+  } catch (err) {
+    if (opts.signal?.aborted) return { ...finish(streamed.trim()), interrupted: true };
+    console.error("agent turn failed", err);
+    // Developers need to know what's wrong with their setup; a customer on
+    // the phone just needs a person.
+    if (err instanceof BrainError && err.kind === "auth" && channel === "web") {
+      return finish(`Configuration issue: ${err.message}`);
+    }
+    return giveUp();
   }
-
-  return {
-    reply:
-      "I'm having a little trouble right now. Let me connect you to a staff member.",
-    events: ["transfer_requested"],
-    language,
-  };
 }

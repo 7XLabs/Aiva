@@ -1,10 +1,9 @@
-// Cross-call intelligence: Claude reasons over ALL calls, bookings and
+// Cross-call intelligence: the model reasons over ALL calls, bookings and
 // orders to produce an owner-level report — trends, gaps, and concrete
 // revenue recommendations. This is where per-call insights compound.
-import Anthropic from "@anthropic-ai/sdk";
-import { getAppointments, getCalls, getOrders } from "./db";
-
-const client = new Anthropic();
+import { getAppointments, getBusinesses, getCalls, getOrders } from "./db";
+import { getBrain } from "./llm";
+import { businessNow } from "./time";
 
 const DIGEST_SCHEMA = {
   type: "object" as const,
@@ -49,11 +48,13 @@ export interface Digest {
 }
 
 export async function generateDigest(businessId?: string): Promise<Digest> {
-  const [calls, appointments, orders] = await Promise.all([
+  const [calls, appointments, orders, businesses] = await Promise.all([
     getCalls(businessId),
     getAppointments(businessId),
     getOrders(businessId),
+    getBusinesses(),
   ]);
+  const byId = new Map(businesses.map((b) => [b.id, b]));
 
   if (calls.length === 0) {
     return {
@@ -75,7 +76,12 @@ export async function generateDigest(businessId?: string): Promise<Digest> {
     return out;
   };
 
-  const revenue = orders.reduce((s, o) => s + o.total, 0);
+  // Businesses can sell in different currencies; never add those together.
+  const revenue: Record<string, number> = {};
+  for (const o of orders) {
+    const currency = byId.get(o.businessId)?.currency ?? "USD";
+    revenue[currency] = Math.round(((revenue[currency] ?? 0) + o.total) * 100) / 100;
+  }
   const stats = {
     total_calls: calls.length,
     outcomes: count(calls.map((c) => c.outcome)),
@@ -86,9 +92,9 @@ export async function generateDigest(businessId?: string): Promise<Digest> {
     appointments_booked: appointments.length,
     appointments_cancelled: appointments.filter((a) => a.status === "cancelled").length,
     orders_taken: orders.length,
-    order_revenue_usd: Math.round(revenue * 100) / 100,
+    order_revenue_by_currency: revenue,
     calls_by_hour: count(
-      calls.map((c) => `${new Date(c.startedAt).getHours()}:00`)
+      calls.map((c) => `${businessNow(byId.get(c.businessId), new Date(c.startedAt)).time.slice(0, 2)}:00`)
     ),
   };
 
@@ -103,38 +109,35 @@ export async function generateDigest(businessId?: string): Promise<Digest> {
     )
     .join("\n");
 
-  const response = await client.messages.create({
-    model: "claude-opus-4-8",
-    max_tokens: 2048,
-    output_config: {
-      format: { type: "json_schema", schema: DIGEST_SCHEMA },
-    },
-    messages: [
-      {
-        role: "user",
-        content: `You are the analytics brain of an AI phone receptionist. Write an owner-facing business report from this call data. Be specific and numeric — cite the actual counts. Recommendations must be concrete actions, not platitudes.
+  const generatedAt = new Date().toISOString();
+  const brain = getBrain();
+  if (brain.provider === "demo") {
+    return {
+      headline: `${calls.length} conversations, ${stats.appointments_booked} bookings and ${stats.orders_taken} orders so far.`,
+      highlights: [
+        `${stats.resolved_by_ai} of ${calls.length} conversations were resolved without staff.`,
+        ...Object.entries(revenue).map(([currency, sum]) => `Orders brought in ${sum} ${currency}.`),
+      ],
+      top_caller_needs: Object.entries(stats.intents)
+        .sort((a, b) => b[1] - a[1])
+        .map(([intent, n]) => `${intent}: ${n}`),
+      risks: [],
+      recommendations: ["Add an API key to get written analysis and recommendations here."],
+      generatedAt,
+      callsAnalyzed: calls.length,
+    };
+  }
+
+  const parsed = await brain.json<Omit<Digest, "generatedAt" | "callsAnalyzed">>({
+    name: "owner_report",
+    schema: DIGEST_SCHEMA,
+    prompt: `You are the analytics brain of an AI phone receptionist. Write an owner-facing business report from this call data. Be specific and numeric — cite the actual counts. Recommendations must be concrete actions, not platitudes.
 
 ## Aggregate stats
 ${JSON.stringify(stats, null, 2)}
 
 ## Recent analyzed calls
 ${recentSummaries || "(none analyzed yet)"}`,
-      },
-    ],
   });
-
-  if (response.stop_reason === "refusal") {
-    throw new Error("digest generation refused");
-  }
-  const text = response.content.find(
-    (b): b is Anthropic.TextBlock => b.type === "text"
-  )?.text;
-  if (!text) throw new Error("empty digest response");
-
-  const parsed = JSON.parse(text) as Omit<Digest, "generatedAt" | "callsAnalyzed">;
-  return {
-    ...parsed,
-    generatedAt: new Date().toISOString(),
-    callsAnalyzed: calls.length,
-  };
+  return { ...parsed, generatedAt, callsAnalyzed: calls.length };
 }

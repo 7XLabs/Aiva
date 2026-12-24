@@ -1,13 +1,17 @@
 // Caller memory: recognizes returning customers by phone number and gives
 // the agent their history, so AIVA greets them personally and books faster.
 import { getAppointments, getCalls, getOrders } from "./db";
+import { formatMoney } from "./money";
+import { isKnownCaller, samePhone } from "./phone";
+import { localDateString } from "./slots";
+import type { Business } from "./types";
 
 // Quick facts for the greeting: caller's name and last-used language.
 export async function getCallerGreetingInfo(
   businessId: string,
   callerPhone: string
 ): Promise<{ name?: string; language?: string }> {
-  if (!callerPhone || callerPhone === "unknown" || callerPhone === "web-demo")
+  if (!isKnownCaller(callerPhone))
     return {};
   const [appts, orders, calls] = await Promise.all([
     getAppointments(businessId),
@@ -15,35 +19,35 @@ export async function getCallerGreetingInfo(
     getCalls(businessId),
   ]);
   const name =
-    appts.find((a) => a.customerPhone === callerPhone)?.customerName ??
-    orders.find((o) => o.customerPhone === callerPhone)?.customerName;
+    appts.find((a) => samePhone(a.customerPhone, callerPhone))?.customerName ??
+    orders.find((o) => samePhone(o.customerPhone, callerPhone))?.customerName;
   const language = calls
-    .filter((c) => c.callerPhone === callerPhone && c.endedAt)
+    .filter((c) => samePhone(c.callerPhone, callerPhone) && c.endedAt)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]?.language;
   return { name, language };
 }
 
 export async function getCallerContext(
-  businessId: string,
+  business: Business,
   callerPhone: string
 ): Promise<string | undefined> {
-  if (!callerPhone || callerPhone === "unknown" || callerPhone === "web-demo")
+  if (!isKnownCaller(callerPhone))
     return undefined;
 
   const [appts, orders, calls] = await Promise.all([
-    getAppointments(businessId),
-    getOrders(businessId),
-    getCalls(businessId),
+    getAppointments(business.id),
+    getOrders(business.id),
+    getCalls(business.id),
   ]);
 
   const myAppts = appts
-    .filter((a) => a.customerPhone === callerPhone)
+    .filter((a) => samePhone(a.customerPhone, callerPhone))
     .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
   const myOrders = orders
-    .filter((o) => o.customerPhone === callerPhone)
+    .filter((o) => samePhone(o.customerPhone, callerPhone))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const myCalls = calls
-    .filter((c) => c.callerPhone === callerPhone && c.endedAt)
+    .filter((c) => samePhone(c.callerPhone, callerPhone) && c.endedAt)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
   if (!myAppts.length && !myOrders.length && !myCalls.length) return undefined;
@@ -52,7 +56,7 @@ export async function getCallerContext(
   const name = myAppts[0]?.customerName ?? myOrders[0]?.customerName;
   if (name) parts.push(`Name on file: ${name}.`);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateString(new Date(), business);
   const upcoming = myAppts.find(
     (a) => a.status === "confirmed" && a.date >= today
   );
@@ -78,7 +82,7 @@ export async function getCallerContext(
     parts.push(
       `Last order: ${last.items
         .map((i) => `${i.quantity}x ${i.name}`)
-        .join(", ")} ($${last.total.toFixed(2)}, ${last.type}).`
+        .join(", ")} (${formatMoney(last.total, business)}, ${last.type}).`
     );
   }
   const lastLang = myCalls[0]?.language;

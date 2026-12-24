@@ -1,0 +1,26 @@
+name: Publish image
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and push ghcr.io/7xlabs/aiva
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.licenses=MIT \
+            -t ghcr.io/7xlabs/aiva:latest -t "ghcr.io/7xlabs/aiva:${TAG#v}" .
+          docker push --all-tags ghcr.io/7xlabs/aiva

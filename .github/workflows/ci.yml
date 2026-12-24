@@ -6,9 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [typecheck, test, build]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -16,6 +23,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - run: npm run ${{ matrix.task }}
+
+  # Starts the real thing with Postgres and books through the public API.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Talk to it
+        run: |
+          curl -fsS localhost:3000/api/health | tee health.json
+          grep -q '"postgres":true' health.json
+          curl -fsS localhost:3000/api/chat -H 'content-type: application/json' \
+            -d '{"businessId":"biz_clinic","callId":"web_ci-smoke-1","message":"How much is a dental checkup?"}' | tee reply.json
+          grep -q '\$60' reply.json
+          curl -fsS localhost:3000/api/dashboard | grep -q web_ci-smoke-1
+      - if: failure()
+        run: docker compose logs

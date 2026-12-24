@@ -4,7 +4,6 @@
 # in a file called .env next to this one; .env.example lists them all.
 services:
   aiva:
-    image: ghcr.io/7xlabs/aiva:latest
     build: .
     restart: unless-stopped
     depends_on:

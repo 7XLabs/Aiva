@@ -6,7 +6,6 @@
 import { createServer } from "http";
 import { loadEnvConfig } from "@next/env";
 import next from "next";
-import { createVoiceUpgrade } from "./lib/realtime/attach";
 
 const dev = process.argv.includes("--dev");
 Object.assign(process.env, { NODE_ENV: dev ? "development" : "production" });
@@ -22,6 +21,9 @@ async function main() {
   await app.prepare();
   const handle = app.getRequestHandler();
   const nextUpgrade = app.getUpgradeHandler();
+  // Loaded late: it reaches into next/server, which only works once Next.js
+  // has set up its runtime.
+  const { createVoiceUpgrade } = await import("./lib/realtime/attach");
   const voiceUpgrade = createVoiceUpgrade();
 
   const server = createServer((req, res) => void handle(req, res));

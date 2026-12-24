@@ -25,6 +25,7 @@ export const speakingTimeMs = (text: string) => Math.min(20_000, 1_200 + text.le
 export class VoiceSession {
   private callId?: string;
   private business?: Business;
+  private ready: Promise<void> = Promise.resolve();
   private abort?: AbortController;
   private turn: Promise<void> = Promise.resolve();
   private heard?: string;
@@ -44,7 +45,7 @@ export class VoiceSession {
     }
     switch (message.type) {
       case "setup":
-        return this.setup(message);
+        return (this.ready = this.setup(message));
       case "prompt":
         // With partial prompts enabled, only the finished sentence counts.
         if (message.last !== false) return this.prompt(String(message.voicePrompt ?? "").trim());
@@ -61,6 +62,7 @@ export class VoiceSession {
 
   // The caller hung up or the connection dropped.
   async closed(): Promise<void> {
+    await this.ready.catch(() => {});
     clearTimeout(this.ending);
     this.abort?.abort();
     await this.turn;
@@ -78,6 +80,8 @@ export class VoiceSession {
   }
 
   private async prompt(text: string): Promise<void> {
+    // A quick caller can be faster than the lookup in setup().
+    await this.ready;
     if (!text || !this.callId) return;
     // Still talking after the goodbye? Then the call isn't over.
     clearTimeout(this.ending);

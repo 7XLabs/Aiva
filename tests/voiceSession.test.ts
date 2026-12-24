@@ -119,3 +119,17 @@ test("a second sentence before the answer keeps both, in order", async () => {
   const said = (await getCall(call.callSid))!.transcript.filter((t) => t.role === "caller").map((t) => t.text);
   assert.deepEqual(said, ["I want to book", "for Friday"]);
 });
+
+test("a caller who speaks before the setup is done is still answered", async () => {
+  const business = (await getBusiness("biz_clinic"))!;
+  const callSid = "CA_quick";
+  await openConversation({ id: callSid, business, channel: "phone", callerPhone: "+15550107001" });
+  const sent: Record<string, any>[] = [];
+  const session = new VoiceSession({ send: (m) => void sent.push(m), close: () => {} }, () => 1);
+  const token = sign("voice", `${callSid}:biz_clinic`);
+  await Promise.all([
+    session.receive(JSON.stringify({ type: "setup", callSid, customParameters: { businessId: "biz_clinic", token } })),
+    session.receive(JSON.stringify({ type: "prompt", voicePrompt: "Is parking available?", last: true })),
+  ]);
+  assert.match(sent.map((m) => m.token ?? "").join(""), /parking/i);
+});

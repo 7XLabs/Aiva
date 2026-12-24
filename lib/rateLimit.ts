@@ -1,6 +1,9 @@
-// Minimal in-memory sliding-window rate limiter for public AI endpoints.
+// Minimal in-memory sliding-window rate limiter for public endpoints.
 // Per-instance (fine for a single server / demo); swap for Redis in a fleet.
-const hits = new Map<string, number[]>();
+// Lives on globalThis because Next.js bundles each route separately.
+const globals = globalThis as typeof globalThis & { __aivaHits?: Map<string, number[]> };
+const hits = (globals.__aivaHits ??= new Map<string, number[]>());
+const MAX_KEYS = 10_000;
 
 export function rateLimit(
   key: string,
@@ -10,13 +13,14 @@ export function rateLimit(
   const now = Date.now();
   const windowStart = now - windowMs;
   const arr = (hits.get(key) ?? []).filter((t) => t > windowStart);
+  // Re-inserting keeps the map ordered by last use, so the oldest go first.
+  hits.delete(key);
+  if (hits.size >= MAX_KEYS) hits.delete(hits.keys().next().value!);
+  hits.set(key, arr);
   if (arr.length >= limit) {
-    const retryAfterSec = Math.ceil((arr[0] + windowMs - now) / 1000);
-    hits.set(key, arr);
-    return { ok: false, retryAfterSec };
+    return { ok: false, retryAfterSec: Math.ceil((arr[0] + windowMs - now) / 1000) };
   }
   arr.push(now);
-  hits.set(key, arr);
   return { ok: true, retryAfterSec: 0 };
 }
 

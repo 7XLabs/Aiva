@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBusiness, getCall, upsertCall } from "@/lib/db";
 import { runAgentTurn, type ChatTurn } from "@/lib/agent";
-import type { CallLog } from "@/lib/types";
+import { openConversation, takeTurn } from "@/lib/conversation";
+import { getBusiness } from "@/lib/db";
+import { getLanguage } from "@/lib/languages";
 import { clientKey, rateLimit, rateLimitHeaders } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-// Powers the in-browser voice/chat demo.
+const MAX_MESSAGE = 1000;
+const MAX_TURNS = 40;
+
+const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+// Powers the browser demo and the embeddable chat widget.
 export async function POST(req: NextRequest) {
   // 30 messages/min per IP keeps the demo open without inviting abuse.
   const rl = rateLimit(clientKey(req, "chat"), 30, 60_000);
@@ -17,78 +24,49 @@ export async function POST(req: NextRequest) {
       { status: 429, headers: rateLimitHeaders(30, rl) }
     );
   }
+
+  const body = await req.json().catch(() => null);
+  const { businessId, callId } = body ?? {};
+  const message = typeof body?.message === "string" ? body.message.trim() : "";
+  if (typeof businessId !== "string" || !message) return bad("businessId and message are required");
+  if (message.length > MAX_MESSAGE) return bad(`Keep messages under ${MAX_MESSAGE} characters.`);
+  if (callId !== undefined && !/^web_[\w-]{8,64}$/.test(String(callId))) {
+    return bad('callId must be "web_" plus 8 to 64 letters, digits, "-" or "_"');
+  }
+
   try {
-    const body = await req.json();
-    const { businessId, history = [], message, callId } = body as {
-      businessId: string;
-      history: ChatTurn[];
-      message: string;
-      callId?: string;
-    };
-
-    if (!process.env.ANTHROPIC_API_KEY) {
-      return NextResponse.json(
-        {
-          reply:
-            "AIVA isn't connected to its brain yet — add ANTHROPIC_API_KEY to .env.local and restart the server.",
-          events: [],
-        },
-        { status: 200 }
-      );
-    }
-
-    if (!businessId || !message) {
-      return NextResponse.json(
-        { error: "businessId and message are required" },
-        { status: 400 }
-      );
-    }
-
     const business = await getBusiness(businessId);
-    if (!business) {
-      return NextResponse.json({ error: "Business not found" }, { status: 404 });
-    }
+    if (!business) return bad("Business not found", 404);
+    const language = body.language ? getLanguage(String(body.language)).code : undefined;
 
-    const existingCall = callId ? await getCall(callId) : undefined;
-    const result = await runAgentTurn(business, history, message, {
-      language: existingCall?.language,
-    });
-
-    // Log web demo conversations as calls so they get the same dashboard
-    // visibility and post-call intelligence as phone calls.
-    if (callId) {
-      const now = new Date().toISOString();
-      const call: CallLog =
-        existingCall ?? {
-          id: callId,
-          businessId: business.id,
-          callerPhone: "web-demo",
-          language: "en",
-          channel: "web",
-          startedAt: now,
-          outcome: "in_progress",
-          transcript: [],
-        };
-      if (result.language) call.language = result.language;
-      call.transcript.push(
-        { role: "caller", text: message, timestamp: now },
-        { role: "aiva", text: result.reply, timestamp: now }
+    if (!callId) {
+      // Stateless use: the client keeps the history and nothing is logged.
+      const history: ChatTurn[] = (Array.isArray(body.history) ? body.history : [])
+        .filter(
+          (t: ChatTurn) =>
+            (t?.role === "user" || t?.role === "assistant") && typeof t.content === "string"
+        )
+        .slice(-MAX_TURNS)
+        .map((t: ChatTurn) => ({ role: t.role, content: t.content.slice(0, 2 * MAX_MESSAGE) }));
+      return NextResponse.json(
+        await runAgentTurn(business, history, message, { channel: "web", language })
       );
-      if (result.events.includes("appointment_booked"))
-        call.outcome = "appointment_booked";
-      else if (result.events.includes("order_taken")) call.outcome = "order_taken";
-      else if (result.events.includes("transfer_requested"))
-        call.outcome = "transferred";
-      else if (call.outcome === "in_progress") call.outcome = "faq_answered";
-      await upsertCall(call);
     }
 
-    return NextResponse.json(result);
+    // Logged use: the server's own transcript is the history, so a visitor
+    // can't put words in AIVA's mouth.
+    const call = await openConversation({ id: callId, business, channel: "web", language });
+    if (call.businessId !== business.id || call.channel !== "web") return bad("Unknown callId", 404);
+    if (call.endedAt || call.transcript.length >= 2 * MAX_TURNS) {
+      return NextResponse.json({
+        reply: "This conversation has ended. Please start a new one.",
+        events: ["call_ended"],
+        trace: [],
+      });
+    }
+    return NextResponse.json(await takeTurn(business, call, message));
   } catch (err) {
     console.error("chat error", err);
-    return NextResponse.json(
-      { error: "Something went wrong" },
-      { status: 500 }
-    );
+    return bad("Something went wrong", 500);
   }
 }

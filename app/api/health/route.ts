@@ -1,19 +1,36 @@
 import { NextResponse } from "next/server";
-import { env, integrationSummary } from "@/lib/env";
+import { dashboardAccess } from "@/lib/auth";
+import { brainStatus, env, integrationSummary } from "@/lib/env";
+import { store } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Uptime probe: reports which integrations are configured.
+// Uptime probe: is the database reachable, and what is configured?
 export async function GET() {
-  return NextResponse.json({
-    status: "ok",
-    time: new Date().toISOString(),
-    integrations: {
-      anthropic: env.hasAnthropic(),
-      twilio: env.hasTwilio(),
-      dashboardAuth: env.hasDashboardAuth(),
+  const storage = await store()
+    .list("business")
+    .then(() => true)
+    .catch((err) => {
+      console.error("health: storage unreachable", err);
+      return false;
+    });
+  const brain = brainStatus();
+  return NextResponse.json(
+    {
+      status: storage ? "ok" : "degraded",
+      time: new Date().toISOString(),
+      integrations: {
+        ai: brain.error ? false : brain.provider,
+        anthropic: brain.provider === "anthropic",
+        twilio: env.hasTwilio(),
+        realtimeVoice: env.hasRealtimeVoice(),
+        postgres: env.hasDatabase(),
+        storage,
+        dashboardAuth: dashboardAccess() === "token",
+      },
+      notes: integrationSummary(),
     },
-    notes: integrationSummary(),
-  });
+    { status: storage ? 200 : 503 }
+  );
 }

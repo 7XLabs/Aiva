@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { aiErrorResponse } from "@/lib/apiErrors";
 import { getBusiness } from "@/lib/db";
 import { suggestFaqs } from "@/lib/faqSuggest";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
@@ -16,13 +17,6 @@ export async function POST(req: NextRequest) {
       { status: 429 }
     );
   }
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json(
-      { error: "ANTHROPIC_API_KEY is not configured." },
-      { status: 503 }
-    );
-  }
-
   const businessId = req.nextUrl.searchParams.get("businessId");
   if (!businessId) {
     return NextResponse.json({ error: "businessId required" }, { status: 400 });
@@ -36,7 +30,6 @@ export async function POST(req: NextRequest) {
     const suggestions = await suggestFaqs(business);
     return NextResponse.json({ suggestions });
   } catch (err) {
-    console.error("faq suggestion error", err);
-    return NextResponse.json({ error: "generation failed" }, { status: 500 });
+    return aiErrorResponse(err, "Couldn't generate suggestions — please try again.");
   }
 }

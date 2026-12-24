@@ -1,73 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  cancelAndPromoteWaitlist,
-  getBusiness,
-  rescheduleAppointment,
-  setAppointmentStatus,
-} from "@/lib/db";
-import { sendSms } from "@/lib/sms";
+import { cancelAppointment, moveAppointment } from "@/lib/bookings";
+import { getAppointment, getBusiness, setAppointmentStatus } from "@/lib/db";
 import type { Appointment } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const STATUSES: Appointment["status"][] = [
-  "confirmed",
-  "cancelled",
-  "completed",
-  "no_show",
-];
+const STATUSES: Appointment["status"][] = ["confirmed", "cancelled", "completed", "no_show"];
+
+const error = (message: string, status: number) =>
+  NextResponse.json({ error: message }, { status });
 
 export async function PATCH(req: NextRequest) {
-  const body = (await req.json()) as {
-    id: string;
+  const body = (await req.json().catch(() => ({}))) as {
+    id?: string;
     status?: Appointment["status"];
     date?: string;
     time?: string;
   };
-  if (!body.id) {
-    return NextResponse.json({ error: "id required" }, { status: 400 });
-  }
+  if (!body.id) return error("id required", 400);
+  const appt = await getAppointment(body.id);
+  const business = appt && (await getBusiness(appt.businessId));
+  if (!appt || !business) return error("not found", 404);
 
-  // Staff reschedule: new date + time.
+  // Staff reschedule. Closed days and after-hours are their call; double
+  // bookings and typos are not.
   if (body.date && body.time) {
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(body.date) ||
-      !/^\d{1,2}:\d{2}$/.test(body.time)
-    ) {
-      return NextResponse.json({ error: "invalid date/time" }, { status: 400 });
-    }
-    const moved = await rescheduleAppointment(body.id, body.date, body.time);
-    if (!moved) {
-      return NextResponse.json({ error: "not found" }, { status: 404 });
-    }
-    return NextResponse.json(moved);
+    const outcome = await moveAppointment(business, appt, body.date, body.time, [
+      "closed",
+      "hours",
+      "past",
+    ]);
+    return "problem" in outcome ? error(outcome.problem, 409) : NextResponse.json(outcome.moved);
   }
 
-  // Status change.
-  if (!body.status || !STATUSES.includes(body.status)) {
-    return NextResponse.json({ error: "valid status required" }, { status: 400 });
-  }
-
-  // Cancelling promotes the waitlist and texts the next caller.
+  if (!body.status || !STATUSES.includes(body.status)) return error("valid status required", 400);
   if (body.status === "cancelled") {
-    const { appt, promoted } = await cancelAndPromoteWaitlist(body.id);
-    if (!appt) {
-      return NextResponse.json({ error: "not found" }, { status: 404 });
-    }
-    if (promoted) {
-      const business = await getBusiness(appt.businessId);
-      void sendSms(
-        promoted.customerPhone,
-        `Good news from ${business?.name ?? "us"}! A slot opened on ${appt.date}. Call us to grab it — first come, first served.`
-      );
-    }
-    return NextResponse.json({ ...appt, waitlistNotified: Boolean(promoted) });
+    const result = await cancelAppointment(business, appt.id, { tellCustomer: true });
+    return result
+      ? NextResponse.json({ ...result.appt, waitlistNotified: result.waitlistNotified })
+      : error("not found", 404);
   }
-
-  const appt = await setAppointmentStatus(body.id, body.status);
-  if (!appt) {
-    return NextResponse.json({ error: "not found" }, { status: 404 });
-  }
-  return NextResponse.json(appt);
+  return NextResponse.json(await setAppointmentStatus(appt.id, body.status));
 }

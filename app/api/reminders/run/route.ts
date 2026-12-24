@@ -1,40 +1,44 @@
-import { NextResponse } from "next/server";
-import { getAppointments, getBusiness, markAppointmentReminded } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
+import { isAuthorized, safeEqual } from "@/lib/auth";
+import { endStaleConversations } from "@/lib/conversation";
+import { getAppointments, getBusinesses, markAppointmentReminded } from "@/lib/db";
+import { addDays } from "@/lib/recurrence";
+import { localDateString } from "@/lib/slots";
 import { sendSms } from "@/lib/sms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-// Reminder engine: texts every customer with an appointment tomorrow.
-// Point a cron job (Vercel Cron / GitHub Actions) at this endpoint daily.
-export async function POST() {
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
-
-  // Skip appointments already reminded — running the cron twice must not
-  // text customers twice.
-  const appointments = (await getAppointments()).filter(
-    (a) => a.date === tomorrow && a.status === "confirmed" && !a.reminderSentAt
-  );
-
-  let sent = 0;
-  for (const appt of appointments) {
-    const business = await getBusiness(appt.businessId);
-    if (!business) continue;
-    const ok = await sendSms(
-      appt.customerPhone,
-      `Reminder from ${business.name}: your ${appt.serviceName} is tomorrow (${appt.date}) at ${appt.time}. Reply if you need to reschedule.`
-    );
-    if (ok) {
-      await markAppointmentReminded(appt.id);
-      sent++;
-    }
+// Daily job: texts every customer with an appointment tomorrow and wraps up
+// conversations nobody ended. Vercel Cron calls it with GET and sends
+// "Authorization: Bearer $CRON_SECRET"; any other scheduler can do the same.
+async function run(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  const fromCron = safeEqual(req.headers.get("authorization"), secret && `Bearer ${secret}`);
+  if (!fromCron && !isAuthorized(req)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  return NextResponse.json({
-    date: tomorrow,
-    matched: appointments.length,
-    sent,
-  });
+  let matched = 0;
+  let sent = 0;
+  for (const business of await getBusinesses()) {
+    const tomorrow = addDays(localDateString(new Date(), business), 1);
+    for (const appt of await getAppointments(business.id)) {
+      // Running the job twice must not text anyone twice.
+      if (appt.date !== tomorrow || appt.status !== "confirmed" || appt.reminderSentAt) continue;
+      matched++;
+      const ok = await sendSms(
+        appt.customerPhone,
+        `Reminder from ${business.name}: your ${appt.serviceName} is tomorrow (${appt.date}) at ${appt.time}. Reply if you need to reschedule.`
+      );
+      if (ok) {
+        await markAppointmentReminded(appt.id);
+        sent++;
+      }
+    }
+  }
+  return NextResponse.json({ matched, sent, conversationsClosed: await endStaleConversations() });
 }
+
+export { run as GET, run as POST };

@@ -1,31 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBusiness, getCall, upsertCall } from "@/lib/db";
-import { analyzeCall } from "@/lib/insights";
+import { endConversation } from "@/lib/conversation";
+import { getCall } from "@/lib/db";
+import { clientKey, rateLimit } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Marks a call as ended and runs post-call intelligence
-// (summary, sentiment, action items, upsell detection).
+// Hangs up a web conversation and returns its post-call analysis. Phone calls
+// end through Twilio's status callback instead.
 export async function POST(req: NextRequest) {
-  const { callId } = (await req.json()) as { callId: string };
-  if (!callId) {
-    return NextResponse.json({ error: "callId required" }, { status: 400 });
+  if (!rateLimit(clientKey(req, "end"), 20, 60_000).ok) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
+  const { callId } = (await req.json().catch(() => ({}))) as { callId?: string };
+  const existing =
+    typeof callId === "string" && callId.startsWith("web_") ? await getCall(callId) : undefined;
+  if (!existing) return NextResponse.json({ error: "Call not found" }, { status: 404 });
 
-  const call = await getCall(callId);
-  if (!call) {
-    return NextResponse.json({ error: "Call not found" }, { status: 404 });
-  }
-
-  const business = await getBusiness(call.businessId);
-  if (!business) {
-    return NextResponse.json({ error: "Business not found" }, { status: 404 });
-  }
-
-  call.endedAt = call.endedAt ?? new Date().toISOString();
-  await upsertCall(call);
-  const analyzed = await analyzeCall(business, call);
-  return NextResponse.json(analyzed);
+  const call = (await endConversation(existing.id)) ?? existing;
+  return NextResponse.json({
+    id: call.id,
+    outcome: call.outcome,
+    summary: call.summary,
+    sentiment: call.sentiment,
+    intent: call.intent,
+    resolved: call.resolved,
+    actionItems: call.actionItems ?? [],
+    upsellOpportunity: call.upsellOpportunity,
+  });
 }

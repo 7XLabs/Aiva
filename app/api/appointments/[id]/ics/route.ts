@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAppointments, getBusiness } from "@/lib/db";
+import { getAppointment, getBusiness } from "@/lib/db";
 import { appointmentToIcs } from "@/lib/ics";
 
 export const runtime = "nodejs";
@@ -11,7 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const appt = (await getAppointments()).find((a) => a.id === id);
+  const appt = await getAppointment(id);
   if (!appt) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }

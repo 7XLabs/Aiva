@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBusiness, updateBusiness } from "@/lib/db";
-import type { Business } from "@/lib/types";
+import { InvalidBusiness, parseBusiness } from "@/lib/validate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,8 +25,15 @@ export async function PUT(
   if (!existing) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
-  const body = (await req.json()) as Partial<Business>;
-  const updated: Business = { ...existing, ...body, id: existing.id };
-  await updateBusiness(updated);
-  return NextResponse.json(updated);
+  try {
+    const changes = await req.json();
+    return NextResponse.json(
+      await updateBusiness(parseBusiness({ ...existing, ...changes }, existing.id))
+    );
+  } catch (err) {
+    if (err instanceof InvalidBusiness || err instanceof SyntaxError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    throw err;
+  }
 }

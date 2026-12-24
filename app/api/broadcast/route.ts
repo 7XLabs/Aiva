@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppointments, getBusiness } from "@/lib/db";
+import { addDays } from "@/lib/recurrence";
+import { localDateString } from "@/lib/slots";
 import { sendSms } from "@/lib/sms";
 
 export const runtime = "nodejs";
@@ -24,8 +26,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-  const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  const today = localDateString(new Date(), business);
+  const tomorrow = addDays(today, 1);
   const dates =
     scope === "tomorrow" ? [tomorrow] : scope === "both" ? [today, tomorrow] : [today];
 
@@ -35,11 +37,10 @@ export async function POST(req: NextRequest) {
 
   // Dedupe phones — one text per customer even with multiple bookings.
   const phones = Array.from(new Set(targets.map((a) => a.customerPhone)));
-  let sent = 0;
-  for (const phone of phones) {
-    const ok = await sendSms(phone, `${business.name}: ${message.trim()}`);
-    if (ok) sent++;
-  }
+  const results = await Promise.all(
+    phones.map((phone) => sendSms(phone, `${business.name}: ${message.trim()}`))
+  );
+  const sent = results.filter(Boolean).length;
 
   return NextResponse.json({ matched: phones.length, sent, dates });
 }

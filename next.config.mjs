@@ -7,7 +7,6 @@ const nextConfig = {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
@@ -15,6 +14,11 @@ const nextConfig = {
             value: "camera=(), geolocation=(), microphone=(self)",
           },
         ],
+      },
+      {
+        // The chat widget is meant to be framed; proxy.ts decides by whom.
+        source: "/((?!embed/).*)",
+        headers: [{ key: "X-Frame-Options", value: "DENY" }],
       },
     ];
   },

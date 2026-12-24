@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
+import type { TemplateInfo } from "@/lib/templates";
 import type { Business } from "@/lib/types";
 
 const EXAMPLES: Record<string, string> = {
@@ -17,17 +18,26 @@ export default function OnboardPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Business | null>(null);
+  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
+
+  useEffect(() => {
+    fetch("/api/onboard")
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setTemplates)
+      .catch(() => {});
+  }, []);
+
   const origin =
     typeof window !== "undefined" ? window.location.origin : "https://your-domain";
 
-  async function generate() {
+  async function create(body: { description: string } | { template: string }) {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch("/api/onboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Generation failed");
@@ -46,22 +56,37 @@ export default function OnboardPage() {
         {!result ? (
           <>
             <div className="text-center">
-              <p className="mb-3 inline-block rounded-full border border-brand-500/40 bg-brand-500/10 px-4 py-1 text-sm text-brand-300">
-                ✨ AI self-onboarding
-              </p>
               <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">
-                Describe your business.
-                <br />
-                <span className="text-gradient">AIVA configures itself.</span>
+                Set up your receptionist.
               </h1>
               <p className="mx-auto mt-3 max-w-xl text-slate-400">
-                Write a few sentences — services, prices, hours, languages.
-                Claude turns it into a complete receptionist: services, FAQs,
-                menu, everything. No forms.
+                Start from a ready-made business and edit it, or describe yours and let the model
+                write the services, FAQs and menu.
               </p>
             </div>
 
-            <div className="card mt-10">
+            <h2 className="mt-10 text-sm font-semibold text-slate-300">Start from a template</h2>
+            <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+              {templates.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => create({ template: t.id })}
+                  disabled={loading}
+                  className="card card-hover !p-4 text-left disabled:opacity-50"
+                >
+                  <span className="text-2xl">{t.emoji}</span>
+                  <span className="mt-2 block text-sm font-medium">{t.label}</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    {t.services} services, {t.faqs} FAQs
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <h2 className="mt-10 text-sm font-semibold text-slate-300">
+              Or describe your business <span className="font-normal text-slate-500">(needs an API key)</span>
+            </h2>
+            <div className="card mt-3">
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -82,11 +107,11 @@ export default function OnboardPage() {
                   ))}
                 </div>
                 <button
-                  onClick={generate}
+                  onClick={() => create({ description })}
                   disabled={loading || description.trim().length < 20}
                   className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {loading ? "Building your receptionist…" : "✨ Generate my receptionist"}
+                  {loading ? "Building your receptionist…" : "Generate my receptionist"}
                 </button>
               </div>
               {error && (
@@ -96,12 +121,11 @@ export default function OnboardPage() {
           </>
         ) : (
           <div className="text-center">
-            <div className="animate-floaty text-5xl">🎉</div>
-            <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight">
-              {result.name} is live!
+                        <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight">
+              {result.name} is ready.
             </h1>
             <p className="mt-2 text-slate-400">
-              AIVA learned your business in seconds. Here&apos;s what it knows:
+              This is what AIVA knows. Check it before real customers call.
             </p>
 
             <div className="card mt-8 text-left">
@@ -165,13 +189,16 @@ export default function OnboardPage() {
                 </button>
               </div>
               <p className="mt-2 text-xs text-slate-500">
-                No Twilio yet? Just try the browser demo — same AI brain.
+                No Twilio yet? Talk to it in the browser first.
               </p>
             </div>
 
             <div className="mt-8 flex flex-wrap justify-center gap-4">
               <Link href={`/demo?biz=${result.id}`} className="btn-primary">
-                🎙️ Talk to your receptionist
+                🎙️ Talk to it
+              </Link>
+              <Link href="/dashboard/settings" className="btn-secondary">
+                Edit details
               </Link>
               <button
                 onClick={() => {
@@ -180,7 +207,7 @@ export default function OnboardPage() {
                 }}
                 className="btn-secondary"
               >
-                Onboard another business
+                Add another
               </button>
             </div>
           </div>

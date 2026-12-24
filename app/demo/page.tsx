@@ -3,344 +3,213 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
+import ToolTracePanel from "@/components/ToolTracePanel";
 import Waveform from "@/components/Waveform";
-import type { Business } from "@/lib/types";
+import { QUICK_PROMPTS } from "@/lib/quickPrompts";
+import type { BusinessType } from "@/lib/types";
+import { SPEECH_LOCALES, useChat, type CallInsight } from "@/lib/useChat";
 
-interface Turn {
-  role: "user" | "assistant";
-  content: string;
+const TYPE_EMOJI: Record<BusinessType, string> = {
+  clinic: "🏥", salon: "💇", restaurant: "🍕", hotel: "🏨", general: "🏢",
+};
+
+interface DemoBusiness {
+  id: string;
+  name: string;
+  type: BusinessType;
 }
 
-const SPEECH_LOCALES: Record<string, string> = {
-  en: "en-US", hi: "hi-IN", es: "es-ES", fr: "fr-FR",
-  de: "de-DE", it: "it-IT", pt: "pt-BR", ja: "ja-JP",
-};
-
-const TYPE_EMOJI: Record<string, string> = {
-  clinic: "🏥", salon: "💇", restaurant: "🍕", hotel: "🏨",
-};
-
-// One-tap conversation starters, tailored per business type.
-const QUICK_PROMPTS: Record<string, string[]> = {
-  clinic: [
-    "I'd like to book a checkup tomorrow at 3pm",
-    "Do you accept walk-ins?",
-    "What times are free on Friday?",
-  ],
-  salon: [
-    "Can I get a haircut this Saturday?",
-    "How much is hair coloring?",
-    "I need to reschedule my appointment",
-  ],
-  restaurant: [
-    "I'd like to order two margherita pizzas for pickup",
-    "Do you have vegan options?",
-    "Table for four tonight at 8?",
-  ],
-  hotel: [
-    "Do you have a king room this weekend?",
-    "What time is check-in?",
-    "¿Hablan español?",
-  ],
-};
+const select =
+  "rounded-xl border border-slate-700/80 bg-slate-900/80 px-4 py-2.5 text-sm outline-none transition focus:border-brand-500";
 
 export default function DemoPage() {
-  const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [businesses, setBusinesses] = useState<DemoBusiness[]>([]);
+  const [brain, setBrain] = useState<{ provider: string; model: string }>();
   const [businessId, setBusinessId] = useState("biz_clinic");
-  const [lang, setLang] = useState("en");
-  const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
-  const [listening, setListening] = useState(false);
-  const [thinking, setThinking] = useState(false);
-  const [voiceSupported, setVoiceSupported] = useState(true);
+  const [voice, setVoice] = useState(true);
   const [ending, setEnding] = useState(false);
-  const [insight, setInsight] = useState<string | null>(null);
-  const callIdRef = useRef<string>(`web_${Date.now().toString(36)}`);
-  const recognitionRef = useRef<any>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const [insight, setInsight] = useState<CallInsight | null>(null);
+  const chat = useChat(businessId, { speak: voice });
+  const { messages, thinking, listening, ended, quiet, setLanguage } = chat;
+  const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const business = businesses.find((b) => b.id === businessId);
+  const live = messages.length > 0 && !ended;
 
   useEffect(() => {
-    fetch("/api/businesses")
+    fetch("/api/public/businesses")
       .then((r) => r.json())
-      .then((list) => {
-        setBusinesses(list);
+      .then((data: { businesses: DemoBusiness[]; brain: { provider: string; model: string } }) => {
+        setBusinesses(data.businesses);
+        setBrain(data.brain);
         // Deep link: /demo?biz=biz_restaurant&lang=es preselects.
         const params = new URLSearchParams(window.location.search);
-        const biz = params.get("biz");
-        const preLang = params.get("lang");
-        if (biz && list.some((b: Business) => b.id === biz)) setBusinessId(biz);
-        if (preLang && SPEECH_LOCALES[preLang]) setLang(preLang);
+        const wanted = data.businesses.find((b) => b.id === params.get("biz")) ?? data.businesses[0];
+        if (wanted) setBusinessId(wanted.id);
+        const lang = params.get("lang");
+        if (lang && SPEECH_LOCALES[lang]) setLanguage(lang);
       })
       .catch(() => {});
-    const SR =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-    if (!SR) setVoiceSupported(false);
-  }, []);
+  }, [setLanguage]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [turns, thinking]);
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+  }, [messages, thinking, ending, insight]);
 
   // Escape stops the mic and playback; "/" focuses the composer.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        recognitionRef.current?.stop();
-        setListening(false);
-        window.speechSynthesis?.cancel();
-      }
-      if (
-        e.key === "/" &&
-        !(e.target instanceof HTMLInputElement) &&
-        !(e.target instanceof HTMLTextAreaElement)
-      ) {
+      if (e.key === "Escape") quiet();
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.key === "/" && !typing) {
         e.preventDefault();
         inputRef.current?.focus();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [quiet]);
 
-  const business = businesses.find((b) => b.id === businessId);
-
-  function speakIn(text: string, langCode: string) {
-    try {
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = SPEECH_LOCALES[langCode] ?? "en-US";
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // speech synthesis unavailable — text is still shown
-    }
-  }
-
-  async function send(message: string) {
-    const text = message.trim();
-    if (!text || thinking) return;
-    setInput("");
-    const history = turns;
-    setTurns((t) => [...t, { role: "user", content: text }]);
-    setThinking(true);
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          businessId,
-          history,
-          message: text,
-          callId: callIdRef.current,
-        }),
-      });
-      const data = await res.json();
-      const reply: string =
-        data.reply ?? "Sorry, something went wrong. Please try again.";
-      // Follow the agent's language switch so browser TTS/STT match.
-      if (data.language && SPEECH_LOCALES[data.language]) setLang(data.language);
-      setTurns((t) => [...t, { role: "assistant", content: reply }]);
-      speakIn(reply, data.language ?? lang);
-    } catch {
-      setTurns((t) => [
-        ...t,
-        { role: "assistant", content: "Connection error — please try again." },
-      ]);
-    } finally {
-      setThinking(false);
-    }
-  }
-
-  function startListening() {
-    const SR =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-    if (!SR) return;
-    const rec = new SR();
-    rec.lang = SPEECH_LOCALES[lang] ?? "en-US";
-    rec.interimResults = false;
-    rec.onresult = (e: any) => {
-      const transcript = e.results[0][0].transcript;
-      setListening(false);
-      send(transcript);
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    recognitionRef.current = rec;
-    setListening(true);
-    rec.start();
-  }
-
-  function stopListening() {
-    recognitionRef.current?.stop();
-    setListening(false);
-  }
-
-  function reset() {
-    setTurns([]);
+  function startOver() {
     setInsight(null);
-    callIdRef.current = `web_${Date.now().toString(36)}`;
-    window.speechSynthesis?.cancel();
+    chat.reset();
   }
 
-  // Hang up: triggers the same post-call intelligence a phone call gets.
-  async function endCall() {
-    if (turns.length === 0 || ending) return;
+  async function hangUp() {
     setEnding(true);
-    setInsight(null);
-    try {
-      const res = await fetch("/api/calls/end", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ callId: callIdRef.current }),
-      });
-      const call = await res.json();
-      if (res.ok && call.summary) {
-        setInsight(
-          `📋 ${call.summary} · sentiment: ${call.sentiment ?? "n/a"}` +
-            (call.upsellOpportunity ? ` · 💡 ${call.upsellOpportunity}` : "")
-        );
-      } else {
-        setInsight("Call saved to the dashboard.");
-      }
-    } catch {
-      setInsight("Call saved to the dashboard.");
-    } finally {
-      setEnding(false);
-      callIdRef.current = `web_${Date.now().toString(36)}`;
-      setTurns([]);
-    }
+    setInsight((await chat.end()) ?? {});
+    setEnding(false);
   }
+
+  const status = thinking
+    ? "AIVA is thinking…"
+    : listening
+      ? "Listening to you…"
+      : ended
+        ? "Call ended"
+        : live
+          ? "On the line"
+          : "Ready to answer";
 
   return (
     <>
       <Navbar />
-      <main className="container-page relative py-12">
-        <div className="orb left-[-8%] top-[5%] h-80 w-80 animate-orb bg-brand-600/30" aria-hidden />
-        <div className="orb right-[-8%] bottom-[10%] h-80 w-80 animate-orb bg-purple-600/25 [animation-delay:-10s]" aria-hidden />
-
-        <div className="relative mb-10 text-center">
-          <p className="eyebrow">Live demo</p>
-          <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight md:text-5xl">
-            Talk to AIVA.
-          </h1>
+      <main className="container-page relative py-10">
+        <div className="mb-8 text-center">
+          <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">Talk to AIVA.</h1>
           <p className="mt-3 text-slate-400">
-            Pick a business, then speak or type — AIVA handles the rest.
+            Speak or type. Bookings are real and land in the{" "}
+            <Link href="/dashboard" className="text-brand-400 hover:underline">dashboard</Link>.
           </p>
         </div>
 
-        <div className="relative mx-auto max-w-2xl">
-          <div className="mb-4 flex flex-wrap gap-3">
-            <select
-              value={businessId}
-              onChange={(e) => {
-                setBusinessId(e.target.value);
-                reset();
-              }}
-              className="min-w-52 flex-1 rounded-xl border border-slate-700/80 bg-slate-900/80 px-4 py-2.5 text-sm outline-none transition focus:border-brand-500"
-            >
-              {businesses.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {TYPE_EMOJI[b.type] ?? "📞"} {b.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value)}
-              className="rounded-xl border border-slate-700/80 bg-slate-900/80 px-4 py-2.5 text-sm outline-none transition focus:border-brand-500"
-            >
-              {Object.keys(SPEECH_LOCALES).map((code) => (
-                <option key={code} value={code}>
-                  {code.toUpperCase()}
-                </option>
-              ))}
-            </select>
+        {brain?.provider === "demo" && (
+          <p className="mx-auto mb-6 max-w-3xl rounded-xl border border-amber-500/30 bg-amber-500/[0.07] px-4 py-3 text-center text-sm text-amber-200">
+            You&apos;re talking to the scripted demo: no API key is set. It books and orders for real,
+            in English only. Add a key for Claude, OpenAI, Gemini or a local model to get the full AI.
+          </p>
+        )}
+
+        <div className="mb-4 flex flex-wrap gap-3">
+          <select
+            aria-label="Business"
+            value={businessId}
+            onChange={(e) => {
+              setInsight(null);
+              setBusinessId(e.target.value);
+            }}
+            className={`${select} min-w-52 flex-1`}
+          >
+            {businesses.map((b) => (
+              <option key={b.id} value={b.id}>
+                {TYPE_EMOJI[b.type] ?? "📞"} {b.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Language you speak"
+            value={chat.language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className={select}
+          >
+            {Object.keys(SPEECH_LOCALES).map((code) => (
+              <option key={code} value={code}>
+                {code.toUpperCase()}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => {
+              if (voice) window.speechSynthesis?.cancel();
+              setVoice(!voice);
+            }}
+            aria-pressed={voice}
+            className="btn-secondary !px-4 !py-2 text-sm"
+          >
+            {voice ? "🔊 Voice on" : "🔇 Voice off"}
+          </button>
+          {ended ? (
+            <button onClick={startOver} className="btn-primary !px-4 !py-2 text-sm">
+              New call
+            </button>
+          ) : (
             <button
-              onClick={endCall}
-              disabled={turns.length === 0 || ending}
+              onClick={hangUp}
+              disabled={!live || ending}
               className="btn-secondary !px-4 !py-2 text-sm disabled:opacity-40"
-              title="Hang up and run post-call analysis"
             >
-              {ending ? "Analyzing…" : "☎️ End call"}
+              ☎️ Hang up
             </button>
-            <button onClick={reset} className="btn-secondary !px-4 !py-2 text-sm">
-              Reset
-            </button>
-          </div>
-
-          {insight && (
-            <div className="mb-4 animate-fade-up rounded-xl border border-brand-500/40 bg-brand-500/10 px-4 py-3 text-sm leading-relaxed text-brand-200">
-              {insight}
-            </div>
           )}
+        </div>
 
-          {/* phone frame */}
-          <div className="card-glow">
-            <div className="!p-0 overflow-hidden">
-              {/* call header */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="card-glow h-[640px]">
+            <div className="flex flex-col overflow-hidden !p-0">
               <div className="flex items-center justify-between border-b border-white/5 bg-white/[0.03] px-5 py-4">
                 <div className="flex items-center gap-3">
-                  <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-purple-500 text-lg">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-purple-500 text-lg">
                     {business ? TYPE_EMOJI[business.type] ?? "📞" : "📞"}
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0b0d17] ${
-                        turns.length > 0 ? "bg-emerald-400" : "bg-slate-500"
-                      }`}
-                    />
                   </div>
                   <div>
-                    <div className="text-sm font-semibold">
-                      {business?.name ?? "Loading…"}
-                    </div>
-                    <div
-                      className={`text-xs ${
-                        turns.length > 0 ? "text-emerald-400" : "text-slate-500"
-                      }`}
-                    >
-                      {thinking
-                        ? "AIVA is thinking…"
-                        : listening
-                        ? "Listening to you…"
-                        : turns.length > 0
-                        ? "● On call with AIVA"
-                        : "Ready to answer"}
-                    </div>
+                    <div className="text-sm font-semibold">{business?.name ?? "Loading…"}</div>
+                    <div className={`text-xs ${live ? "text-emerald-400" : "text-slate-500"}`}>{status}</div>
                   </div>
                 </div>
-                {(thinking || listening || turns.length > 0) && <Waveform />}
+                {(thinking || listening) && <Waveform />}
               </div>
 
-              {/* transcript */}
               <div
-                className="flex h-[400px] flex-col gap-3 overflow-y-auto p-5"
+                ref={scroller}
+                className="flex flex-1 flex-col gap-3 overflow-y-auto p-5"
                 aria-live="polite"
                 aria-label="Conversation transcript"
               >
-                {turns.length === 0 && (
-                  <div className="m-auto text-center text-slate-500">
-                    <div className="animate-floaty text-5xl">🎙️</div>
-                    <p className="mt-4 text-sm">
-                      {business
-                        ? `You're calling ${business.name}. Say hello!`
-                        : "Loading businesses…"}
-                    </p>
-                    <p className="mt-1.5 text-xs text-slate-600">
-                      Try: &quot;I&apos;d like to book an appointment tomorrow at 3pm&quot;
-                    </p>
+                {messages.length === 0 && business && (
+                  <div className="m-auto flex w-full max-w-sm flex-col gap-2 text-center">
+                    <p className="mb-2 text-sm text-slate-400">You&apos;re calling {business.name}. Try:</p>
+                    {(QUICK_PROMPTS[business.type] ?? []).map((p) => (
+                      <button
+                        key={p}
+                        onClick={() => chat.send(p)}
+                        className="rounded-xl border border-slate-700/80 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-300 transition hover:border-brand-500/60 hover:text-white"
+                      >
+                        {p}
+                      </button>
+                    ))}
                   </div>
                 )}
-                {turns.map((t, i) => (
+                {messages.map((m, i) => (
                   <div
                     key={i}
                     className={`animate-fade-up max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                      t.role === "user"
+                      m.role === "user"
                         ? "self-end rounded-br-md bg-brand-600/90 text-white"
                         : "self-start rounded-bl-md bg-white/[0.06] text-slate-100"
                     }`}
                   >
-                    {t.content}
+                    {m.content}
                   </div>
                 ))}
                 {thinking && (
@@ -350,42 +219,39 @@ export default function DemoPage() {
                     <span />
                   </div>
                 )}
-                <div ref={bottomRef} />
+                {ending && <p className="text-center text-xs text-slate-500">Analyzing the call…</p>}
+                {insight && (
+                  <div className="animate-fade-up rounded-xl border border-brand-500/40 bg-brand-500/10 p-4 text-sm leading-relaxed">
+                    <p className="font-medium text-brand-200">After the call</p>
+                    <p className="mt-1 text-slate-300">{insight.summary ?? "Saved to the dashboard."}</p>
+                    {insight.sentiment && <p className="mt-1 text-slate-400">Sentiment: {insight.sentiment}</p>}
+                    {insight.actionItems?.map((item) => (
+                      <p key={item} className="mt-1 text-slate-400">To do: {item}</p>
+                    ))}
+                    {insight.upsellOpportunity && (
+                      <p className="mt-1 text-slate-400">Idea: {insight.upsellOpportunity}</p>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* quick prompts */}
-              {turns.length === 0 && business && (
-                <div className="flex flex-wrap gap-2 border-t border-white/5 px-4 pt-3">
-                  {(QUICK_PROMPTS[business.type] ?? []).map((p) => (
-                    <button
-                      key={p}
-                      onClick={() => send(p)}
-                      className="rounded-full border border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs text-slate-300 transition hover:border-brand-500/60 hover:text-white"
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* composer */}
               <form
                 className="flex gap-3 border-t border-white/5 bg-white/[0.02] p-4"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  send(input);
+                  void chat.send(input);
+                  setInput("");
                 }}
               >
-                {voiceSupported && (
+                {chat.canListen && (
                   <button
                     type="button"
-                    onClick={listening ? stopListening : startListening}
-                    className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl transition-all duration-300 ${
-                      listening
-                        ? "pulse-ring bg-red-500"
-                        : "bg-gradient-to-br from-brand-400 to-brand-600 hover:scale-105"
+                    disabled={ended}
+                    onClick={listening ? quiet : chat.listen}
+                    aria-label={listening ? "Stop listening" : "Speak"}
+                    className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl transition-all duration-300 disabled:opacity-40 ${
+                      listening ? "pulse-ring bg-red-500" : "bg-gradient-to-br from-brand-400 to-brand-600 hover:scale-105"
                     }`}
-                    title={listening ? "Stop listening" : "Speak"}
                   >
                     <span className="relative z-10">{listening ? "⏹" : "🎙️"}</span>
                   </button>
@@ -393,35 +259,21 @@ export default function DemoPage() {
                 <input
                   ref={inputRef}
                   value={input}
+                  maxLength={1000}
+                  disabled={ended}
+                  aria-label="Your message"
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={listening ? "Listening…" : "Or type your message… (press / to focus)"}
-                  className="flex-1 rounded-xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 text-sm outline-none transition focus:border-brand-500"
+                  placeholder={ended ? "The call has ended" : listening ? "Listening…" : "Type a message (press / to focus)"}
+                  className="min-w-0 flex-1 rounded-xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 text-sm outline-none transition focus:border-brand-500"
                 />
-                <button type="submit" className="btn-primary !px-5" disabled={thinking}>
+                <button type="submit" className="btn-primary !px-5" disabled={thinking || ended}>
                   Send
                 </button>
               </form>
             </div>
           </div>
 
-          <div className="mt-6 flex flex-col items-center gap-2 text-center text-xs text-slate-500">
-            <p>
-              Bookings and orders made here appear live in the{" "}
-              <Link href="/dashboard" className="text-brand-400 hover:underline">
-                dashboard
-              </Link>
-              {" "}— hang up to see AIVA&apos;s post-call analysis.
-            </p>
-            <button
-              onClick={() => {
-                const url = `${window.location.origin}/demo?biz=${businessId}&lang=${lang}`;
-                navigator.clipboard?.writeText(url);
-              }}
-              className="text-slate-400 hover:text-white"
-            >
-              🔗 Copy shareable link to this business
-            </button>
-          </div>
+          <ToolTracePanel messages={messages} brain={brain} />
         </div>
       </main>
     </>

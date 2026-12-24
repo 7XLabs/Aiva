@@ -87,7 +87,6 @@ export default function EmbedChat({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             maxLength={1000}
-            autoFocus
             aria-label="Your message"
             placeholder={chat.listening ? "Listening…" : "Write a message…"}
             className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm outline-none focus:border-brand-500"

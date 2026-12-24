@@ -75,6 +75,16 @@ export function parseDate(text: string, now: LocalNow): string | undefined {
   return undefined;
 }
 
+// "In the afternoon": the middle of it to search around, and where it ends.
+export function partOfDay(text: string): { from: string; to: string; middle: string } | undefined {
+  const t = text.toLowerCase();
+  if (/\bgood (morning|afternoon|evening)\b/.test(t)) return undefined;
+  if (/\bmorning\b/.test(t)) return { from: "00:00", to: "11:59", middle: "10:00" };
+  if (/\bafternoon\b/.test(t)) return { from: "12:00", to: "17:30", middle: "14:30" };
+  if (/\b(evening|tonight|after work)\b/.test(t)) return { from: "17:00", to: "23:59", middle: "19:00" };
+  return undefined;
+}
+
 // offered: times the receptionist just suggested, so "10 works" is enough.
 export function parseTime(text: string, offered: string[] = []): string | undefined {
   const t = text.toLowerCase().replace(/\d{4}-\d{2}-\d{2}/g, " ").replace(PHONE, " ");
@@ -118,10 +128,15 @@ const NAME_LEAD = new RegExp(
 );
 const NOT_A_NAME = /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|yes|no|ok|okay|sure|please|thanks|hi|hello)$/i;
 
+const SIGNED = /(?:^|[.!?,]\s*)(\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+){1,2}),? (?:my number is )?(?=\+?\(?\d[\d\s().-]{6,})/u;
+
 export function parseName(text: string, askedForIt = false): string | undefined {
   const lead = NAME_LEAD.exec(text);
   if (lead && !NOT_A_NAME.test(lead[1])) return lead[1].replace(/[.,]+$/, "");
-  if (!askedForIt) return undefined;
+  // "Maria Lopez, 555 010 7788"
+  const signed = SIGNED.exec(text);
+  if (signed && !NOT_A_NAME.test(signed[1])) return signed[1];
+  if (!askedForIt || /\b(allerg\w*|order|place|please|book)\b/i.test(text)) return undefined;
   const rest = text
     .replace(PHONE, " ")
     .replace(/\b(it'?s|i'?m|i am|my name is|name is|this is|sure|yes|ok|okay|and|my|number|phone|is|the|under|for)\b/gi, " ")

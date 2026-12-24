@@ -149,3 +149,24 @@ test("switches language, says goodbye, and hands over", async () => {
   const human = await talk("biz_clinic", ["Can I speak to a human?"], "+15550105555");
   assert.deepEqual(human.last.events, ["transfer_requested"]);
 });
+
+test("offers times in the part of the day the caller asked for", async () => {
+  const date = nextWeekday("Friday");
+  const { last } = await talk("biz_clinic", [`I need a dental checkup on ${date}, in the afternoon`]);
+  assert.match(last.reply, /\d PM/);
+  assert.doesNotMatch(last.reply, /AM/);
+  const morning = await talk("biz_clinic", [`A vaccination on ${date} in the morning please`]);
+  assert.doesNotMatch(morning.last.reply, /PM/);
+});
+
+test("takes a whole order said in one breath, and does not mistake allergies for a name", async () => {
+  await openAllDay("biz_restaurant");
+  const { last } = await talk("biz_restaurant", [
+    "I'd like to order two margherita pizzas and a tiramisu for pickup. Olga Order, 555 010 0004.",
+    "No allergies. Yes, place the order.",
+  ]);
+  assert.deepEqual(last.events, ["order_taken"]);
+  const [order] = await getOrders("biz_restaurant");
+  assert.equal(order.customerName, "Olga Order");
+  assert.equal(order.total, 36);
+});

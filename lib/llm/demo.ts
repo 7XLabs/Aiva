@@ -26,6 +26,7 @@ import {
   parseDate,
   parseName,
   parsePhone,
+  partOfDay,
   parseTime,
   similar,
   spokenDate,
@@ -269,7 +270,12 @@ function* converse(input: SessionInput): Plan {
             : `I'm sorry, there's nothing left on ${spokenDate(date)}. Which other day works for you?`;
         }
       } else {
-        const slots = freeSlots(yield { name: "find_free_slots", input: ask });
+        const part = said.map(partOfDay).findLast(Boolean);
+        const found = freeSlots(
+          yield { name: "find_free_slots", input: part ? { ...ask, near_time: part.middle } : ask }
+        );
+        const fitting = part ? found.filter((t) => t >= part.from && t <= part.to) : [];
+        const slots = fitting.length ? fitting : found;
         return slots.length
           ? `For ${service.name} on ${spokenDate(date)} I have ${list(spread(slots).map(spokenTime))}. Which would you like?`
           : `I'm sorry, we're fully booked on ${spokenDate(date)}. Which other day works for you?`;
@@ -285,7 +291,10 @@ function* converse(input: SessionInput): Plan {
     }
 
     case "order": {
-      if (last.includes(ASK.order) && NO.test(message) && !latestFlow) return "No problem. What would you like instead?";
+      // "No allergies. Yes, place it" starts with a no and means yes.
+      const go = last.includes(ASK.order) &&
+        (YES.test(message) || (/\b(yes|place (it|the order)|go ahead)\b/i.test(message) && !/\b(don'?t|do not|wait)\b/i.test(message)));
+      if (last.includes(ASK.order) && NO.test(message) && !go && !latestFlow) return "No problem. What would you like instead?";
       const items = [...basket.values()];
       if (!items.length) return `Sure! ${answerQuestion("menu", business)}`;
       if (!orderType) return `${list(items.map((x) => `${x.quantity} ${x.item.name}`), "and")}, lovely choice. ${ASK.type}`;
@@ -293,7 +302,7 @@ function* converse(input: SessionInput): Plan {
       if (!name) return `Got it. ${ASK.name}`;
       if (!phone && !knownLine) return `Thanks, ${name.split(" ")[0]}. ${ASK.phone}`;
       const total = items.reduce((sum, x) => sum + x.quantity * x.item.price, 0);
-      if (!confirmed(ASK.order)) {
+      if (!go) {
         return `So that's ${list(items.map((x) => `${x.quantity} ${x.item.name}`), "and")} for ${orderType}${address && orderType === "delivery" ? ` to ${address}` : ""}, ${formatMoney(total, business)} in total, for ${name}. Any allergies I should note? If not: ${ASK.order}`;
       }
       const r = yield {

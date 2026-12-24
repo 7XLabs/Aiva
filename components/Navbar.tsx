@@ -7,9 +7,9 @@ import ThemeToggle from "./ThemeToggle";
 
 const LINKS: [string, string][] = [
   ["/#features", "Features"],
-  ["/#industries", "Industries"],
+  ["/#channels", "Channels"],
   ["/#open-source", "Open source"],
-  ["/onboard", "Add your business"],
+  ["/onboard", "Set up"],
   ["/dashboard", "Dashboard"],
 ];
 

@@ -4,6 +4,10 @@ import { useState } from "react";
 
 const FAQS = [
   {
+    q: "Do I need an API key to try it?",
+    a: "No. Without a key AIVA runs a scripted demo that books, orders and cancels for real, in English. Add a key for Claude or any OpenAI-compatible model, or point it at Ollama, to get natural conversation in all languages.",
+  },
+  {
     q: "How is AIVA different from an IVR or phone tree?",
     a: "There are no menus and no 'press 1'. AIVA holds a natural conversation, understands context, switches languages mid-call, and actually completes tasks — booking, ordering, answering — instead of routing you around.",
   },
@@ -13,11 +17,11 @@ const FAQS = [
   },
   {
     q: "How long does setup take?",
-    a: "Minutes. Describe your business in plain English on the onboarding page and AIVA generates its own configuration — services, FAQs, menu, languages. Point your Twilio number at it and you're live.",
+    a: "Minutes. Pick one of the ready-made businesses, or describe yours in a few sentences and let the model write the services, FAQs and menu. Then point your Twilio number at AIVA.",
   },
   {
     q: "Which languages does AIVA speak?",
-    a: "English, Hindi, Spanish, French, German, Italian, Portuguese and Japanese today — and it detects the caller's language automatically, mid-sentence.",
+    a: "English, Hindi, Spanish, French, German, Italian, Portuguese and Japanese today — and it follows when the caller switches.",
   },
   {
     q: "Do I keep my existing phone number?",

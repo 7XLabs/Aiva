@@ -2,7 +2,7 @@
   "name": "aiva",
   "version": "0.4.0",
   "private": true,
-  "description": "AIVA — open-source AI voice agent & AI receptionist: answers calls 24/7, books appointments, takes orders and speaks 8+ languages. Works with Claude, OpenAI-compatible and local models.",
+  "description": "AIVA — open-source AI voice agent & AI receptionist: answers calls 24/7, books appointments, takes orders and speaks 8 languages. Works with Claude, OpenAI-compatible and local models.",
   "keywords": [
     "ai-receptionist",
     "voice-agent",

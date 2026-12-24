@@ -19,11 +19,11 @@ const BASE = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(BASE),
   title: {
-    default: "AIVA — AI Voice Agent | Your 24/7 AI Receptionist",
+    default: "AIVA: open-source AI receptionist and voice agent",
     template: "%s | AIVA",
   },
   description:
-    "Open-source AI receptionist that answers calls 24/7, books appointments, takes orders and speaks 8+ languages. Built for clinics, salons, restaurants and hotels.",
+    "Open-source AI receptionist that answers calls 24/7, books appointments, takes orders and speaks 8 languages. Phone, web chat, SMS and WhatsApp, with any LLM.",
   keywords: [
     "AI receptionist",
     "AI voice agent",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     "multilingual voice assistant",
   ],
   openGraph: {
-    title: "AIVA — AI Voice Agent | Your 24/7 AI Receptionist",
+    title: "AIVA: open-source AI receptionist and voice agent",
     description:
       "Never miss another call. AIVA answers, books, orders and speaks your customer's language — around the clock.",
     url: BASE,
@@ -43,9 +43,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "AIVA — AI Voice Agent",
+    title: "AIVA: open-source AI receptionist",
     description:
-      "The AI receptionist that answers every call, in every language, around the clock.",
+      "Answers calls, web chat, SMS and WhatsApp. Books, orders, speaks 8 languages. MIT licensed, any LLM.",
   },
 };
 

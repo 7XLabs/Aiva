@@ -8,16 +8,17 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
       ["/#features", "Features"],
       ["/#open-source", "Open source"],
       ["/demo", "Live demo"],
-      ["/onboard", "AI onboarding"],
+      ["/#channels", "Channels"],
+      ["/onboard", "Set up"],
     ],
   },
   {
-    title: "Industries",
+    title: "Community",
     links: [
-      ["/#industries", "Clinics"],
-      ["/#industries", "Salons"],
-      ["/#industries", "Restaurants"],
-      ["/#industries", "Hotels"],
+      ["https://github.com/7XLabs/aiva/issues", "Issues"],
+      ["https://github.com/7XLabs/aiva/blob/main/CONTRIBUTING.md", "Contribute"],
+      ["https://github.com/7XLabs/aiva/blob/main/CHANGELOG.md", "Changelog"],
+      ["https://github.com/7XLabs/aiva/blob/main/SECURITY.md", "Security"],
     ],
   },
   {
@@ -43,8 +44,8 @@ export default function Footer() {
             <span className="font-display tracking-tight">AIVA</span>
           </div>
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-400">
-            The AI receptionist that answers every call, in every language,
-            around the clock.
+            The open-source AI receptionist for phone, web chat, SMS and
+            WhatsApp.
           </p>
         </div>
         {COLUMNS.map((col) => (
@@ -70,7 +71,7 @@ export default function Footer() {
       </div>
       <div className="border-t border-white/5 py-6">
         <p className="container-page text-center text-xs text-slate-500">
-          © {new Date().getFullYear()} AIVA by 7XLabs. All rights reserved.
+          © {new Date().getFullYear()} 7XLabs. Free and open source under the MIT license.
         </p>
       </div>
     </footer>

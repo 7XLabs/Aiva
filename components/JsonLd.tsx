@@ -7,7 +7,7 @@ export default function JsonLd() {
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     description:
-      "Open-source AI receptionist that answers calls 24/7, books appointments, takes orders and speaks 8+ languages. Built for clinics, salons, restaurants and hotels.",
+      "Open-source AI receptionist that answers calls 24/7, books appointments, takes orders and speaks 8 languages. Phone, web chat, SMS and WhatsApp, with any LLM.",
     offers: {
       "@type": "Offer",
       price: "0",
@@ -18,7 +18,7 @@ export default function JsonLd() {
       "24/7 call answering",
       "Appointment booking",
       "Phone order capture",
-      "Multilingual conversations (8+ languages)",
+      "Multilingual conversations (8 languages)",
       "Post-call sentiment and intent analysis",
       "SMS confirmations and reminders",
     ],

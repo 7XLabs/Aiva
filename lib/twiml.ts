@@ -53,6 +53,41 @@ export function sayAndTransfer(
   );
 }
 
+// Hands the call to our websocket: Twilio transcribes and speaks, we stream
+// words both ways. When it ends (or breaks) Twilio posts to actionUrl.
+export function connectRelay(input: {
+  url: string;
+  actionUrl: string;
+  greeting: string;
+  language: string;
+  languages: string[];
+  parameters: Record<string, string>;
+}): string {
+  const locales = [...new Set([input.language, ...input.languages])].map(
+    (code) => getLanguage(code).twilioLocale
+  );
+  return twimlResponse(
+    `<Connect action="${esc(input.actionUrl)}" method="POST">` +
+      `<ConversationRelay url="${esc(input.url)}" welcomeGreeting="${esc(input.greeting)}" language="${locales[0]}">` +
+      locales.map((code) => `<Language code="${code}"/>`).join("") +
+      Object.entries(input.parameters)
+        .map(([name, value]) => `<Parameter name="${esc(name)}" value="${esc(value)}"/>`)
+        .join("") +
+      `</ConversationRelay></Connect>`
+  );
+}
+
+// Reply to an SMS or WhatsApp message, or say nothing at all.
+export function messageResponse(text?: string): string {
+  return twimlResponse(text ? `<Message>${esc(text)}</Message>` : "");
+}
+
+export function dial(number: string): string {
+  return twimlResponse(`<Dial>${esc(number)}</Dial>`);
+}
+
+export const hangup = () => twimlResponse("<Hangup/>");
+
 export function xmlHeaders() {
   return { "Content-Type": "text/xml" };
 }

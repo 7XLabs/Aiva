@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const business = await getBusiness(params.id);
+  const business = await getBusiness((await params).id);
   if (!business) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
@@ -19,9 +19,9 @@ export async function GET(
 // Live knowledge editing: changes take effect on the very next call.
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const existing = await getBusiness(params.id);
+  const existing = await getBusiness((await params).id);
   if (!existing) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }

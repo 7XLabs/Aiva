@@ -27,7 +27,6 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test \"tests/*.test.ts\"",
     "seed:demo": "tsx scripts/seed-demo.ts",
@@ -35,20 +34,28 @@
     "doctor": "tsx scripts/doctor.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.111.0",
-    "next": "14.2.5",
-    "react": "^19.2.7",
-    "react-dom": "^18.3.1",
-    "twilio": "^5.3.0"
+    "@anthropic-ai/sdk": "^1.25.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "twilio": "^6.4.1",
+    "pg": "^8.23.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "^24",
     "@types/react": "^19",
-    "@types/react-dom": "^18",
+    "@types/react-dom": "^19",
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.39",
     "tailwindcss": "^3.4.6",
-    "tsx": "^4.23.1",
-    "typescript": "^7"
+    "tsx": "^4.23.16",
+    "typescript": "^7",
+    "@types/pg": "^8",
+    "@types/ws": "^8",
+    "@electric-sql/pglite": "^0.6.4"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

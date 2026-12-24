@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 // backup, migrate between installs, or keep in version control.
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const business = await getBusiness(params.id);
+  const business = await getBusiness((await params).id);
   if (!business) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }

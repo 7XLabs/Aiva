@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 // Downloads an appointment as a calendar event.
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const appt = (await getAppointments()).find((a) => a.id === params.id);
+  const { id } = await params;
+  const appt = (await getAppointments()).find((a) => a.id === id);
   if (!appt) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }

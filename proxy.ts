@@ -17,7 +17,7 @@ const PROTECTED_PREFIXES = [
   "/api/businesses",
 ];
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const token = process.env.DASHBOARD_TOKEN;
   if (!token) return NextResponse.next();
 

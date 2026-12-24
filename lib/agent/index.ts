@@ -127,7 +127,8 @@ export async function runAgentTurn(
     return add(events.includes("call_ended") ? "Goodbye!" : "I'm sorry, could you repeat that?");
   } catch (err) {
     if (opts.signal?.aborted) return { ...finish(streamed.trim()), interrupted: true };
-    console.error("agent turn failed", err);
+    // A wrong key or an outage is explained by its message; bugs need the stack.
+    console.error("agent turn failed:", err instanceof BrainError ? err.message : err);
     // Developers need to know what's wrong with their setup; a customer on
     // the phone just needs a person.
     if (err instanceof BrainError && err.kind === "auth" && channel === "web") {
